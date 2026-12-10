@@ -27,6 +27,17 @@ jobs:
       - name: Run automated tests
         run: python -m pytest -v
 
+      - name: Inject optional Telegram API secrets for Windows build
+        shell: pwsh
+        env:
+          TG_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TG_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          if ($env:TG_ID -and $env:TG_HASH) {
+            "TELEGRAM_API_ID = $($env:TG_ID)`nTELEGRAM_API_HASH = `"$($env:TG_HASH)`"" | Out-File -FilePath "app/core/_build_secrets.py" -Encoding utf8
+            Write-Host "Injected build-time Telegram API configuration."
+          }
+
       - name: Build PyInstaller one-folder distribution
         run: pyinstaller --clean --noconfirm FreightIntelligencePro.spec
 

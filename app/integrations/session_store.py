@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import stat
@@ -95,3 +96,25 @@ class EncryptedSessionStore:
             return True
         except OSError as exc:
             raise IntegrationError(f"Failed to remove session file: {exc}") from exc
+
+    def save_api_credentials(self, api_id: int, api_hash: str) -> None:
+        """Encrypt and persist Telegram API ID and Hash locally (never plaintext)."""
+        if not api_id or api_id <= 0 or not api_hash.strip():
+            raise IntegrationError("Valid API ID and API Hash are required.")
+        fernet = self._get_fernet()
+        payload = json.dumps({"api_id": int(api_id), "api_hash": api_hash.strip()}).encode("utf-8")
+        target = self._dir / ".api_creds.enc"
+        target.write_bytes(fernet.encrypt(payload))
+        _restrict_permissions(target, is_dir=False)
+
+    def load_api_credentials(self) -> Optional[tuple[int, str]]:
+        """Load decrypted Telegram API ID and Hash if stored locally."""
+        target = self._dir / ".api_creds.enc"
+        if not target.exists():
+            return None
+        fernet = self._get_fernet()
+        try:
+            raw = json.loads(fernet.decrypt(target.read_bytes()).decode("utf-8"))
+            return int(raw["api_id"]), str(raw["api_hash"])
+        except Exception:
+            return None

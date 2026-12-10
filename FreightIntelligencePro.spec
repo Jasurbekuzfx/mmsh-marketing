@@ -9,7 +9,7 @@ hidden_imports = []
 binaries = []
 datas = [("assets", "assets")]
 
-for pkg in ("app", "pyqtgraph", "telethon", "cryptography", "openpyxl"):
+for pkg in ("app", "pyqtgraph", "telethon", "cryptography", "openpyxl", "qrcode", "PIL"):
     hidden_imports.extend(collect_submodules(pkg))
 
 # Collect PySide6 Qt plugins, QML/style plugins, and binaries reliably

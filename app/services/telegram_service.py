@@ -41,14 +41,33 @@ def make_session_name(phone: str) -> str:
 def resolve_api_credentials(
     api_id_input: Optional[int] = None,
     api_hash_input: Optional[str] = None,
+    session_store: Optional[EncryptedSessionStore] = None,
 ) -> tuple[int, str]:
-    """Resolve Telegram API credentials from input or environment variables."""
+    """Resolve Telegram API credentials from input, encrypted store, env, or build secrets."""
+    if api_id_input and api_id_input > 0 and (api_hash_input or "").strip():
+        return int(api_id_input), api_hash_input.strip()
+
+    if session_store is not None:
+        stored = session_store.load_api_credentials()
+        if stored is not None:
+            return stored
+
     env_id = os.environ.get("TELEGRAM_API_ID", "").strip()
     env_hash = os.environ.get("TELEGRAM_API_HASH", "").strip()
+    if env_id.isdigit() and env_hash:
+        return int(env_id), env_hash
 
-    api_id = api_id_input if api_id_input and api_id_input > 0 else (int(env_id) if env_id.isdigit() else 0)
-    api_hash = (api_hash_input or "").strip() or env_hash
-    return api_id, api_hash
+    try:
+        from app.core import _build_secrets  # type: ignore[attr-defined]
+
+        b_id = int(getattr(_build_secrets, "TELEGRAM_API_ID", 0) or 0)
+        b_hash = str(getattr(_build_secrets, "TELEGRAM_API_HASH", "") or "").strip()
+        if b_id > 0 and b_hash:
+            return b_id, b_hash
+    except ImportError:
+        pass
+
+    return 0, ""
 
 
 class TelegramService:
@@ -72,6 +91,13 @@ class TelegramService:
     def get_account(self, account_id: int) -> Optional[TelegramAccount]:
         return self._accounts.get_by_id(account_id)
 
+    def has_api_credentials(self) -> bool:
+        api_id, api_hash = resolve_api_credentials(session_store=self._store)
+        return api_id > 0 and bool(api_hash)
+
+    def save_api_credentials(self, api_id: int, api_hash: str) -> None:
+        self._store.save_api_credentials(api_id, api_hash)
+
     def request_login_code(
         self,
         phone_number: str,
@@ -80,7 +106,9 @@ class TelegramService:
         api_hash: Optional[str] = None,
     ) -> TelegramAccount:
         clean_phone = validate_phone_number(phone_number)
-        resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash)
+        resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash, self._store)
+        if resolved_id > 0 and resolved_hash:
+            self._store.save_api_credentials(resolved_id, resolved_hash)
         session_name = make_session_name(clean_phone)
         masked = mask_phone_number(clean_phone)
         display_label = label.strip() or masked
@@ -169,6 +197,72 @@ class TelegramService:
             self._accounts.update_status(account.id, "error", str(exc))
             raise
 
+    def start_qr_login(
+        self,
+        *,
+        label: str = "",
+        api_id: Optional[int] = None,
+        api_hash: Optional[str] = None,
+        on_qr_url,
+        stop_event=None,
+    ) -> tuple[TelegramAccount, str]:
+        """Authorize an owned Telegram account via QR code scan."""
+        resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash, self._store)
+        if resolved_id > 0 and resolved_hash:
+            self._store.save_api_credentials(resolved_id, resolved_hash)
+
+        ts_digest = hashlib.sha256(datetime.now(timezone.utc).isoformat().encode("utf-8")).hexdigest()[:16]
+        session_name = f"tg_qr_{ts_digest}"
+
+        profile = self._gateway.start_qr_login(
+            session_name=session_name,
+            api_id=resolved_id,
+            api_hash=resolved_hash,
+            on_qr_url=on_qr_url,
+            stop_event=stop_event,
+        )
+        return self._finalize_qr_profile(session_name, label, profile), session_name
+
+    def complete_qr_2fa(
+        self,
+        session_name: str,
+        password_2fa: str,
+        label: str = "",
+    ) -> TelegramAccount:
+        profile = self._gateway.complete_qr_2fa(session_name, password_2fa)
+        return self._finalize_qr_profile(session_name, label, profile)
+
+    def _finalize_qr_profile(
+        self,
+        session_name: str,
+        label: str,
+        profile,
+    ) -> TelegramAccount:
+        self._store.save_session(session_name, profile.session_string)
+        masked = mask_phone_number(f"+{profile.phone.lstrip('+')}") if profile.phone else f"ID:{profile.tg_user_id}"
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        saved = self._accounts.upsert_account(
+            TelegramAccount(
+                id=None,
+                label=label.strip() or profile.full_name,
+                phone_masked=masked,
+                session_name=session_name,
+                status="connected",
+                flood_wait_until=None,
+                last_connected_at=now_str,
+                tg_user_id=profile.tg_user_id,
+                username=profile.username,
+                full_name=profile.full_name,
+                last_error="",
+            )
+        )
+        self._groups.log_activity(
+            "Telegram Accounts",
+            "INFO",
+            f"Authorized Telegram account via QR ({saved.phone_masked}, @{saved.username or 'n/a'}).",
+        )
+        return saved
+
     def disconnect_account(self, account_id: int, remove_session: bool = False) -> bool:
         account = self._accounts.get_by_id(account_id)
         if account is None:
@@ -200,7 +294,7 @@ class TelegramService:
         if account is None or account.id is None:
             raise ValueError("Selected Telegram account does not exist.")
 
-        resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash)
+        resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash, self._store)
         session_str = self._store.load_session(account.session_name)
         if not session_str:
             self._accounts.update_status(account.id, "disconnected", "No active session.")

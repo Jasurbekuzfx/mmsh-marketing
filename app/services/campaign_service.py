@@ -292,7 +292,7 @@ class CampaignService:
         if not session_str:
             raise CampaignValidationError("No encrypted Telegram session found for this account.")
 
-        resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash)
+        resolved_id, resolved_hash = resolve_api_credentials(api_id, api_hash, self._store)
         preview = self.preview_campaign(campaign_id)
 
         # Record skipped groups transparently

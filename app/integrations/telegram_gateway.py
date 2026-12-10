@@ -68,6 +68,7 @@ class TelegramProfile:
     username: str
     full_name: str
     session_string: str
+    phone: str = ""
 
 
 @dataclass(slots=True)
@@ -325,6 +326,122 @@ class TelegramGateway:
 
         return self._run_coro(_op())
 
+    def start_qr_login(
+        self,
+        session_name: str,
+        api_id: int,
+        api_hash: str,
+        on_qr_url,
+        stop_event=None,
+    ) -> TelegramProfile:
+        """Authorize via official Telegram QR code (Devices -> Link Desktop Device)."""
+        if not api_id or api_id <= 0 or not api_hash.strip():
+            raise TelegramAuthError(
+                "Telegram API ID / API Hash not configured. Open Advanced (API Settings) once."
+            )
+
+        async def _op() -> TelegramProfile:
+            client = TelegramClient(StringSession(), api_id, api_hash.strip())
+            try:
+                await client.connect()
+                qr = await client.qr_login()
+                on_qr_url(qr.url)
+
+                while True:
+                    if stop_event is not None and stop_event.is_set():
+                        raise TelegramAuthError("QR login cancelled.")
+                    try:
+                        await qr.wait(timeout=5.0)
+                        break
+                    except asyncio.TimeoutError:
+                        # Refresh QR token if expired, otherwise keep polling
+                        if stop_event is not None and stop_event.is_set():
+                            raise TelegramAuthError("QR login cancelled.")
+                        try:
+                            await qr.recreate()
+                            on_qr_url(qr.url)
+                        except Exception:
+                            pass
+
+                me = await client.get_me()
+                if me is None:
+                    raise TelegramAuthError("Failed to retrieve authorized Telegram profile.")
+                full_name = " ".join(
+                    part for part in (getattr(me, "first_name", ""), getattr(me, "last_name", "")) if part
+                ).strip()
+                return TelegramProfile(
+                    tg_user_id=int(me.id),
+                    username=str(getattr(me, "username", "") or ""),
+                    full_name=full_name or str(getattr(me, "username", "") or f"User {me.id}"),
+                    session_string=client.session.save(),
+                    phone=str(getattr(me, "phone", "") or ""),
+                )
+            except SessionPasswordNeededError as exc:
+                self._pending[session_name] = PendingAuthState(
+                    session_name=session_name,
+                    phone_number="",
+                    api_id=api_id,
+                    api_hash=api_hash.strip(),
+                    phone_code_hash="",
+                    partial_session=client.session.save(),
+                )
+                raise TwoFactorRequiredError(
+                    "Two-factor authentication is enabled. Please enter your 2FA password."
+                ) from exc
+            except FloodWaitError as exc:
+                raise TelegramRateLimitError(exc.seconds) from exc
+            except (OSError, ConnectionError, TimeoutError) as exc:
+                raise TelegramNetworkError(f"Network error during QR login: {exc}") from exc
+            except RPCError as exc:
+                raise IntegrationError(f"Telegram API error: {exc}") from exc
+            finally:
+                await client.disconnect()
+
+        return self._run_coro(_op())
+
+    def complete_qr_2fa(self, session_name: str, password_2fa: str) -> TelegramProfile:
+        """Complete QR login when 2FA cloud password is required."""
+        state = self._pending.get(session_name)
+        if state is None:
+            raise TelegramAuthError("No pending QR 2FA session found.")
+        if not password_2fa:
+            raise TelegramAuthError("Please enter your 2FA password.")
+
+        async def _op() -> TelegramProfile:
+            client = TelegramClient(
+                StringSession(state.partial_session), state.api_id, state.api_hash
+            )
+            try:
+                await client.connect()
+                await client.sign_in(password=password_2fa)
+                me = await client.get_me()
+                if me is None:
+                    raise TelegramAuthError("Failed to retrieve Telegram profile.")
+                full_name = " ".join(
+                    part for part in (getattr(me, "first_name", ""), getattr(me, "last_name", "")) if part
+                ).strip()
+                return TelegramProfile(
+                    tg_user_id=int(me.id),
+                    username=str(getattr(me, "username", "") or ""),
+                    full_name=full_name or str(getattr(me, "username", "") or f"User {me.id}"),
+                    session_string=client.session.save(),
+                    phone=str(getattr(me, "phone", "") or ""),
+                )
+            except PasswordHashInvalidError as exc:
+                raise TelegramAuthError("Incorrect two-factor authentication password.") from exc
+            except FloodWaitError as exc:
+                raise TelegramRateLimitError(exc.seconds) from exc
+            except (OSError, ConnectionError, TimeoutError) as exc:
+                raise TelegramNetworkError(f"Network error during 2FA: {exc}") from exc
+            except RPCError as exc:
+                raise IntegrationError(f"Telegram API error: {exc}") from exc
+            finally:
+                await client.disconnect()
+
+        profile = self._run_coro(_op())
+        self._pending.pop(session_name, None)
+        return profile
+
     def send_group_message(
         self,
         session_string: str,
@@ -365,3 +482,119 @@ class TelegramGateway:
                 await client.disconnect()
 
         return self._run_coro(_op())
+
+    def start_qr_login(
+        self,
+        session_name: str,
+        api_id: int,
+        api_hash: str,
+        on_qr_url,
+        stop_event=None,
+    ) -> TelegramProfile:
+        """Authorize via official Telegram QR code (Devices -> Link Desktop Device)."""
+        if not api_id or api_id <= 0 or not api_hash.strip():
+            raise TelegramAuthError(
+                "Telegram API ID / API Hash not configured. Open Advanced (API Settings) once."
+            )
+
+        async def _op() -> TelegramProfile:
+            client = TelegramClient(StringSession(), api_id, api_hash.strip())
+            try:
+                await client.connect()
+                qr = await client.qr_login()
+                on_qr_url(qr.url)
+
+                while True:
+                    if stop_event is not None and stop_event.is_set():
+                        raise TelegramAuthError("QR login cancelled.")
+                    try:
+                        await qr.wait(timeout=5.0)
+                        break
+                    except asyncio.TimeoutError:
+                        # Refresh QR token if expired, otherwise keep polling
+                        if stop_event is not None and stop_event.is_set():
+                            raise TelegramAuthError("QR login cancelled.")
+                        try:
+                            await qr.recreate()
+                            on_qr_url(qr.url)
+                        except Exception:
+                            pass
+
+                me = await client.get_me()
+                if me is None:
+                    raise TelegramAuthError("Failed to retrieve authorized Telegram profile.")
+                full_name = " ".join(
+                    part for part in (getattr(me, "first_name", ""), getattr(me, "last_name", "")) if part
+                ).strip()
+                return TelegramProfile(
+                    tg_user_id=int(me.id),
+                    username=str(getattr(me, "username", "") or ""),
+                    full_name=full_name or str(getattr(me, "username", "") or f"User {me.id}"),
+                    session_string=client.session.save(),
+                    phone=str(getattr(me, "phone", "") or ""),
+                )
+            except SessionPasswordNeededError as exc:
+                self._pending[session_name] = PendingAuthState(
+                    session_name=session_name,
+                    phone_number="",
+                    api_id=api_id,
+                    api_hash=api_hash.strip(),
+                    phone_code_hash="",
+                    partial_session=client.session.save(),
+                )
+                raise TwoFactorRequiredError(
+                    "Two-factor authentication is enabled. Please enter your 2FA password."
+                ) from exc
+            except FloodWaitError as exc:
+                raise TelegramRateLimitError(exc.seconds) from exc
+            except (OSError, ConnectionError, TimeoutError) as exc:
+                raise TelegramNetworkError(f"Network error during QR login: {exc}") from exc
+            except RPCError as exc:
+                raise IntegrationError(f"Telegram API error: {exc}") from exc
+            finally:
+                await client.disconnect()
+
+        return self._run_coro(_op())
+
+    def complete_qr_2fa(self, session_name: str, password_2fa: str) -> TelegramProfile:
+        """Complete QR login when 2FA cloud password is required."""
+        state = self._pending.get(session_name)
+        if state is None:
+            raise TelegramAuthError("No pending QR 2FA session found.")
+        if not password_2fa:
+            raise TelegramAuthError("Please enter your 2FA password.")
+
+        async def _op() -> TelegramProfile:
+            client = TelegramClient(
+                StringSession(state.partial_session), state.api_id, state.api_hash
+            )
+            try:
+                await client.connect()
+                await client.sign_in(password=password_2fa)
+                me = await client.get_me()
+                if me is None:
+                    raise TelegramAuthError("Failed to retrieve Telegram profile.")
+                full_name = " ".join(
+                    part for part in (getattr(me, "first_name", ""), getattr(me, "last_name", "")) if part
+                ).strip()
+                return TelegramProfile(
+                    tg_user_id=int(me.id),
+                    username=str(getattr(me, "username", "") or ""),
+                    full_name=full_name or str(getattr(me, "username", "") or f"User {me.id}"),
+                    session_string=client.session.save(),
+                    phone=str(getattr(me, "phone", "") or ""),
+                )
+            except PasswordHashInvalidError as exc:
+                raise TelegramAuthError("Incorrect two-factor authentication password.") from exc
+            except FloodWaitError as exc:
+                raise TelegramRateLimitError(exc.seconds) from exc
+            except (OSError, ConnectionError, TimeoutError) as exc:
+                raise TelegramNetworkError(f"Network error during 2FA: {exc}") from exc
+            except RPCError as exc:
+                raise IntegrationError(f"Telegram API error: {exc}") from exc
+            finally:
+                await client.disconnect()
+
+        profile = self._run_coro(_op())
+        self._pending.pop(session_name, None)
+        return profile

@@ -242,3 +242,28 @@ def test_error_handling_2fa_floodwait_expired_and_network(tg_env) -> None:
     with pytest.raises(TelegramNetworkError):
         service.sync_account_groups(acc.id, api_id=12345, api_hash="hash")
     assert service.get_account(acc.id).status == "error"
+
+
+def test_encrypted_api_credentials_and_qr_login(tg_env) -> None:
+    _db, store, gateway, service = tg_env
+
+    assert service.has_api_credentials() is False
+    service.save_api_credentials(987654, "secret_api_hash_value")
+    assert service.has_api_credentials() is True
+    assert store.load_api_credentials() == (987654, "secret_api_hash_value")
+
+    # Verify stored API credentials file is encrypted (not plaintext)
+    enc_api = (store._dir / ".api_creds.enc").read_bytes()
+    assert b"secret_api_hash_value" not in enc_api
+
+    gateway.start_qr_login.return_value = TelegramProfile(
+        tg_user_id=555001,
+        username="qr_user",
+        full_name="QR Connected User",
+        session_string="qr_session_tok",
+        phone="998901234567",
+    )
+    acc, sname = service.start_qr_login(label="QR Main", on_qr_url=lambda _u: None)
+    assert acc.status == "connected"
+    assert acc.tg_user_id == 555001
+    assert store.load_session(sname) == "qr_session_tok"
