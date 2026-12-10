@@ -169,6 +169,14 @@ class MMSHBoardView(QWidget):
         self._interval_spin.setToolTip("Har bir guruhga yuborilgandan keyin keyingi guruhgacha kutish vaqti (daqiqa)")
         self._interval_spin.valueChanged.connect(self._save_interval_minutes)
 
+        self._repeat_spin = QSpinBox()
+        self._repeat_spin.setRange(0, 1440)
+        self._repeat_spin.setValue(max(0, self._config.repeat_cycle_minutes))
+        self._repeat_spin.setSpecialValueText("1 marta")
+        self._repeat_spin.setSuffix(" daq")
+        self._repeat_spin.setToolTip("Barcha guruhlarga yuborib bo'lgach, o'sha guruhlarga qayta tashlash oralig'i (0 = faqat 1 marta)")
+        self._repeat_spin.valueChanged.connect(self._save_repeat_minutes)
+
         grid.addWidget(QLabel("Telegram Hisob:"), 0, 0)
         grid.addWidget(self._account_combo, 0, 1)
         grid.addWidget(QLabel("Shablon:"), 0, 2)
@@ -177,9 +185,11 @@ class MMSHBoardView(QWidget):
         grid.addWidget(self._fetch_btn, 0, 5)
 
         grid.addWidget(QLabel("Sizning raqamingiz:"), 1, 0)
-        grid.addWidget(self._contact_input, 1, 1, 1, 3)
-        grid.addWidget(QLabel("Guruh oralig'i:"), 1, 4)
-        grid.addWidget(self._interval_spin, 1, 5)
+        grid.addWidget(self._contact_input, 1, 1)
+        grid.addWidget(QLabel("Guruh oralig'i:"), 1, 2)
+        grid.addWidget(self._interval_spin, 1, 3)
+        grid.addWidget(QLabel("Qayta tarqatish:"), 1, 4)
+        grid.addWidget(self._repeat_spin, 1, 5)
 
         card_v.addLayout(grid)
         root.addWidget(conn_card)
@@ -279,6 +289,11 @@ class MMSHBoardView(QWidget):
     def _save_interval_minutes(self, value: int) -> None:
         if value != self._config.group_interval_minutes:
             self._config.group_interval_minutes = int(value)
+            self._config.save()
+
+    def _save_repeat_minutes(self, value: int) -> None:
+        if value != self._config.repeat_cycle_minutes:
+            self._config.repeat_cycle_minutes = int(value)
             self._config.save()
 
     def _set_all_checked(self, checked: bool) -> None:
@@ -416,17 +431,36 @@ class MMSHBoardView(QWidget):
         api_id = int(env_id) if env_id.isdigit() else None
         api_hash = os.environ.get("TELEGRAM_API_HASH", "").strip() or None
 
+        repeat_min = self._repeat_spin.value()
+        account_id = self._account_combo.currentData()
+        template_id = self._template_combo.currentData()
+
         def _dispatch() -> ExecutionResult:
-            res = self._campaigns.execute_campaign(
-                camp.id,
-                api_id=api_id,
-                api_hash=api_hash,
-                stop_event=self._stop_event,
-                delay_seconds=float(camp.interval_seconds),
-            )
-            if res.sent_count > 0:
-                self._service.mark_distributed(bids)
-            return res
+            current_camp = camp
+            last_res: Optional[ExecutionResult] = None
+            while True:
+                res = self._campaigns.execute_campaign(
+                    current_camp.id,
+                    api_id=api_id,
+                    api_hash=api_hash,
+                    stop_event=self._stop_event,
+                    delay_seconds=float(current_camp.interval_seconds),
+                )
+                last_res = res
+                if res.sent_count > 0:
+                    self._service.mark_distributed(bids)
+                if repeat_min <= 0 or res.final_status in ("PAUSED", "STOPPED") or self._stop_event.is_set():
+                    break
+                if self._stop_event.wait(timeout=float(repeat_min * 60)):
+                    break
+                current_camp = self._service.create_combined_campaign_for_loads(
+                    bids,
+                    account_id=account_id,
+                    template_id=template_id,
+                    contact_override=contact,
+                    interval_minutes=interval_min,
+                )
+            return last_res
 
         self._worker = _BoardWorker(_dispatch, self)
         self._worker.succeeded.connect(self._on_dispatch_done)

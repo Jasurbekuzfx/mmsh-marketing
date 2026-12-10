@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -29,8 +29,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.core.config import AppConfig
 from app.database.freight_repository import FreightRateFilter
 from app.database.models import FreightRate
+from app.services.board_sync_service import BoardSyncService
 from app.services.excel_export_service import export_freight_report_xlsx
 from app.services.freight_service import CURRENCIES, VEHICLE_TYPES, FreightPriceService
 from app.ui.theme import ThemePalette
@@ -39,16 +41,36 @@ from app.ui.widgets.stat_card import StatCard
 from app.ui.views.freight_rate_dialog import FreightRateDialog
 
 
+class _ImportPricesWorker(QThread):
+    succeeded = Signal(int)
+    failed = Signal(object)
+
+    def __init__(self, fn: Callable[[], int], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._fn = fn
+
+    def run(self) -> None:
+        try:
+            self.succeeded.emit(self._fn())
+        except Exception as exc:
+            self.failed.emit(exc)
+
+
 class FreightPriceAnalyzerView(QWidget):
     """Complete Freight Price Analyzer module with CRUD, analytics, charts, and Excel export."""
 
     def __init__(
         self,
         service: FreightPriceService,
+        config: Optional[AppConfig] = None,
+        board_service: Optional[BoardSyncService] = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._service = service
+        self._config = config
+        self._board = board_service
+        self._import_worker: Optional[_ImportPricesWorker] = None
         self._current_rates: list[FreightRate] = []
 
         self._build_ui()
@@ -79,6 +101,12 @@ class FreightPriceAnalyzerView(QWidget):
         title_col.addWidget(subtitle)
         header.addLayout(title_col, 1)
 
+        self._import_btn = QPushButton("Board'dan narxlarni olish")
+        self._import_btn.setObjectName("PrimaryButton")
+        self._import_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._import_btn.clicked.connect(self._on_import_from_board)
+        self._import_btn.setVisible(self._board is not None)
+
         self._add_btn = QPushButton("+ Add Rate")
         self._add_btn.setObjectName("PrimaryButton")
         self._add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -99,7 +127,7 @@ class FreightPriceAnalyzerView(QWidget):
         self._export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._export_btn.clicked.connect(self._on_export_excel)
 
-        for btn in (self._add_btn, self._edit_btn, self._delete_btn, self._export_btn):
+        for btn in (self._import_btn, self._add_btn, self._edit_btn, self._delete_btn, self._export_btn):
             header.addWidget(btn)
         root.addLayout(header)
 
@@ -194,20 +222,20 @@ class FreightPriceAnalyzerView(QWidget):
         # KPI Cards
         kpi_grid = QGridLayout()
         kpi_grid.setSpacing(12)
-        self._kpi_count = StatCard("Shipments", "0", "Filtered freight records", "Records")
-        self._kpi_avg = StatCard("Average Price", "0.00", "Across filtered records", "Avg")
-        self._kpi_median = StatCard("Median Price", "0.00", "50th percentile rate", "Median")
-        self._kpi_minmax = StatCard("Min / Max", "0 / 0", "Lowest to highest rate", "Range")
-        self._kpi_per_ton = StatCard("Avg Price / Ton", "0.00", "Weight-normalized rate", "Per Ton")
-        self._kpi_change = StatCard("Price Change", "N/A", "Earliest vs latest date", "Trend")
+        self._kpi_count = StatCard("Yuklar soni", "0", "Filtrdagi yozuvlar", "Records")
+        self._kpi_avg = StatCard("O'rtacha Narx", "0.00", "Filtrlangan yozuvlar", "Avg")
+        self._kpi_median = StatCard("Median Narx", "0.00", "O'rta qiymat", "Median")
+        self._kpi_max = StatCard("Eng Yuqori Narx", "0.00", "Eng qimmat yo'nalish", "MAX")
+        self._kpi_min = StatCard("Eng Past Narx", "0.00", "Eng arzon yo'nalish", "MIN")
+        self._kpi_per_ton = StatCard("1 Tonna Narxi", "0.00", "O'rtacha narx / tonna", "Per Ton")
 
         cards = (
             self._kpi_count,
             self._kpi_avg,
             self._kpi_median,
-            self._kpi_minmax,
+            self._kpi_max,
+            self._kpi_min,
             self._kpi_per_ton,
-            self._kpi_change,
         )
         for idx, card in enumerate(cards):
             kpi_grid.addWidget(card, 0, idx)
@@ -427,17 +455,23 @@ class FreightPriceAnalyzerView(QWidget):
 
         # Update KPIs
         summary = self._service.compute_summary(rates)
-        self._kpi_count.update_data(f"{summary.count:,}", "Filtered freight records", summary.currency_label)
-        self._kpi_avg.update_data(f"{summary.avg_price:,.2f}", f"Currency: {summary.currency_label}", "Avg")
-        self._kpi_median.update_data(f"{summary.median_price:,.2f}", "50th percentile rate", "Median")
-        self._kpi_minmax.update_data(
-            f"{summary.min_price:,.0f} / {summary.max_price:,.0f}",
-            "Lowest / Highest rate",
-            "Range",
+        self._kpi_count.update_data(f"{summary.count:,}", "Filtrdagi yozuvlar", summary.currency_label)
+        self._kpi_avg.update_data(f"{summary.avg_price:,.2f}", f"Valyuta: {summary.currency_label}", "Avg")
+        self._kpi_median.update_data(f"{summary.median_price:,.2f}", "50% o'rta qiymat", "Median")
+
+        max_rate = max(rates, key=lambda r: r.price, default=None)
+        min_rate = min(rates, key=lambda r: r.price, default=None)
+        self._kpi_max.update_data(
+            f"{summary.max_price:,.2f}",
+            f"{max_rate.origin} -> {max_rate.destination} ({max_rate.currency})" if max_rate else "Ma'lumot yo'q",
+            "MAX",
         )
-        self._kpi_per_ton.update_data(f"{summary.avg_price_per_ton:,.2f}", "Average per ton", "Per Ton")
-        change_str = f"{summary.price_change_pct:+.2f}%" if summary.price_change_pct is not None else "N/A"
-        self._kpi_change.update_data(change_str, "Earliest vs latest date", "Trend")
+        self._kpi_min.update_data(
+            f"{summary.min_price:,.2f}",
+            f"{min_rate.origin} -> {min_rate.destination} ({min_rate.currency})" if min_rate else "Ma'lumot yo'q",
+            "MIN",
+        )
+        self._kpi_per_ton.update_data(f"{summary.avg_price_per_ton:,.2f}", "O'rtacha 1 tonna narxi", "Per Ton")
 
         # Update Charts
         self._hist_chart.set_series(self._service.compute_historical_series(rates))
@@ -616,3 +650,29 @@ class FreightPriceAnalyzerView(QWidget):
             "Export Complete",
             f"Exported {len(self._current_rates)} records to:\n{saved}",
         )
+
+    def _on_import_from_board(self) -> None:
+        if self._board is None or self._config is None:
+            return
+        self._import_btn.setEnabled(False)
+        self._import_btn.setText("Yuklanmoqda...")
+        url = self._config.mmsh_board_url
+        self._import_worker = _ImportPricesWorker(lambda: self._board.import_prices_to_analyzer(url), self)
+        self._import_worker.succeeded.connect(self._on_import_done)
+        self._import_worker.failed.connect(self._on_import_err)
+        self._import_worker.start()
+
+    def _on_import_done(self, count: int) -> None:
+        self._import_btn.setEnabled(True)
+        self._import_btn.setText("Board'dan narxlarni olish")
+        self.refresh()
+        QMessageBox.information(
+            self,
+            "Narxlar yuklandi",
+            f"MMSH Board'dan {count} ta yangi narx tahlilga qo'shildi.",
+        )
+
+    def _on_import_err(self, exc: Exception) -> None:
+        self._import_btn.setEnabled(True)
+        self._import_btn.setText("Board'dan narxlarni olish")
+        QMessageBox.warning(self, "Xatolik", str(exc))

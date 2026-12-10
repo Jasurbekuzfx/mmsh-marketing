@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from app.database.board_repository import BoardRepository, SyncedBoardCargo
 from app.database.campaign_repository import TemplateRepository
 from app.database.connection import DatabaseManager
-from app.database.models import Campaign, MessageTemplate, TelegramGroup
+from app.database.freight_repository import FreightRateRepository
+from app.database.models import Campaign, FreightRate, MessageTemplate, TelegramGroup
 from app.database.telegram_repository import TelegramGroupFilter, TelegramGroupRepository
 from app.integrations.mmsh_board_client import MMSHBoardClient
 from app.services.campaign_service import CampaignService, CampaignValidationError
+from app.services.freight_service import VEHICLE_TYPES
+
+
+def _extract_first_number(text: str) -> Optional[float]:
+    if not text:
+        return None
+    cleaned = text.replace(",", "").replace(" ", "")
+    m = re.search(r"\d+(?:\.\d+)?", cleaned)
+    return float(m.group(0)) if m else None
 
 
 class BoardSyncService:
@@ -27,6 +38,7 @@ class BoardSyncService:
         self._repo = BoardRepository(db)
         self._groups = TelegramGroupRepository(db)
         self._templates = TemplateRepository(db)
+        self._freight_repo = FreightRateRepository(db)
         self._campaigns = campaign_service
         self._client = client or MMSHBoardClient()
 
@@ -52,6 +64,49 @@ class BoardSyncService:
     def mark_distributed(self, board_cargo_ids: list[str]) -> None:
         for bid in board_cargo_ids:
             self._repo.set_status(bid, "DISTRIBUTED")
+
+    def import_prices_to_analyzer(self, base_url: str) -> int:
+        """Fetch active Board loads and import valid numeric prices into freight_rates."""
+        self.sync_loads(base_url)
+        existing_notes = {r.notes for r in self._freight_repo.list_filtered()}
+        imported = 0
+        for c in self._repo.list_cargos("ALL"):
+            tag = f"MMSH-BOARD:{c.code}"
+            if tag in existing_notes:
+                continue
+            price_num = _extract_first_number(c.price)
+            if price_num is None or price_num <= 0:
+                continue
+            weight_num = _extract_first_number(c.weight) or 0.0
+            vol_num = _extract_first_number(c.volume) or 0.0
+            v_type = c.truck_type.upper() if c.truck_type.upper() in VEHICLE_TYPES else "TENT"
+            curr = "USD"
+            for cur_code in ("USD", "EUR", "RUB", "UZS", "KZT", "CNY", "TRY"):
+                if cur_code in (c.price or "").upper():
+                    curr = cur_code
+                    break
+            ppt = round(price_num / weight_num, 2) if weight_num > 0 else 0.0
+            self._freight_repo.create(
+                FreightRate(
+                    id=None,
+                    origin=c.origin,
+                    destination=c.destination,
+                    vehicle_type=v_type,
+                    cargo_type=c.cargo_type or "General",
+                    weight_tons=weight_num,
+                    volume_m3=vol_num,
+                    price=price_num,
+                    currency=curr,
+                    rate_date=c.loading_date or "2026-12-10",
+                    source="mmsh_board",
+                    notes=tag,
+                    origin_city=c.origin,
+                    destination_city=c.destination,
+                    price_per_ton=ppt,
+                )
+            )
+            imported += 1
+        return imported
 
     def get_eligible_groups(self) -> list[TelegramGroup]:
         return [

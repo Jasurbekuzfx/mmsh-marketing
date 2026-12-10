@@ -104,11 +104,11 @@ class MainWindow(QMainWindow):
         nav_items = [
             NavItem("dashboard", "Dashboard", "◈"),
             NavItem("mmsh_board", "MMSH Board (Yuklar)", "⇄"),
+            NavItem("price_analyzer", "Narxlar Tahlili", "⇅"),
             NavItem("telegram_accounts", "Telegram Ulash", "⌘"),
             NavItem("groups_manager", "Guruhlar", "☰"),
             NavItem("settings", "Sozlamalar", "⚙"),
             NavItem("group_info", "Group Information", "ⓘ", advanced=True),
-            NavItem("price_analyzer", "Freight Price Analyzer", "⇅", advanced=True),
             NavItem("campaigns", "Advertising Campaigns", "▸", advanced=True),
             NavItem("templates", "Message Templates", "▤", advanced=True),
             NavItem("scheduler", "Scheduler", "◷", advanced=True),
@@ -304,7 +304,11 @@ class MainWindow(QMainWindow):
         return view
 
     def _create_price_analyzer_view(self) -> QWidget:
-        view = FreightPriceAnalyzerView(self._freight_service)
+        view = FreightPriceAnalyzerView(
+            self._freight_service,
+            config=self._config,
+            board_service=self._board_service,
+        )
         view.apply_theme(self._theme_manager.palette)
         self._price_analyzer_view = view
         return view
