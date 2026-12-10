@@ -478,7 +478,10 @@ class CampaignService:
                     on_progress(idx, total, f"FAILED -> {grp.title}: {exc}")
 
             if delay_seconds > 0 and idx < total:
-                time.sleep(delay_seconds)
+                if stop_event is not None:
+                    stop_event.wait(timeout=delay_seconds)
+                else:
+                    time.sleep(delay_seconds)
 
         self._campaigns.update_execution_state(
             campaign_id, status="COMPLETED", touch_last_executed=True

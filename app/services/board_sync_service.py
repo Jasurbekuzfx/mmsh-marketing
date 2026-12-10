@@ -83,6 +83,7 @@ class BoardSyncService:
         account_id: Optional[int],
         template_id: Optional[int],
         contact_override: str = "",
+        interval_minutes: int = 2,
         included_group_ids: Optional[list[int]] = None,
     ) -> Campaign:
         cargo = self._repo.get_cargo(board_cargo_id)
@@ -111,6 +112,7 @@ class BoardSyncService:
             template_id=template_id,
             payload=payload,
             included_group_ids=included_group_ids,
+            interval_seconds=max(1, int(interval_minutes)) * 60,
         )
         self._repo.link_campaign(board_cargo_id, camp.id, status="CAMPAIGN_CREATED")
         return camp
@@ -122,6 +124,7 @@ class BoardSyncService:
         account_id: Optional[int],
         template_id: Optional[int],
         contact_override: str = "",
+        interval_minutes: int = 2,
         included_group_ids: Optional[list[int]] = None,
     ) -> Campaign:
         """Combine 1 or more MMSH Board loads into a single campaign with contact phone override."""
@@ -134,6 +137,7 @@ class BoardSyncService:
                 account_id=account_id,
                 template_id=template_id,
                 contact_override=contact_override,
+                interval_minutes=interval_minutes,
                 included_group_ids=included_group_ids,
             )
 
@@ -173,6 +177,7 @@ class BoardSyncService:
                 "contact": final_contact,
             },
             included_group_ids=included_group_ids,
+            interval_seconds=max(1, int(interval_minutes)) * 60,
         )
         for c in cargos:
             self._repo.link_campaign(c.board_cargo_id, camp.id, status="CAMPAIGN_CREATED")

@@ -60,12 +60,15 @@ class _CampaignWorker(QThread):
 
     def run(self) -> None:
         try:
+            camp = self._service.get_campaign(self._campaign_id)
+            delay_s = float(camp.interval_seconds) if camp else 0.0
             res = self._service.execute_campaign(
                 self._campaign_id,
                 api_id=self._api_id,
                 api_hash=self._api_hash,
                 stop_event=self._stop_event,
                 pause_event=self._pause_event,
+                delay_seconds=delay_s,
                 on_progress=lambda i, t, msg: self.progress.emit(i, t, msg),
             )
             self.finished_result.emit(res)

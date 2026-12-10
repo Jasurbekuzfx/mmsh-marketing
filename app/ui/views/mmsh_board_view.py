@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -161,6 +162,13 @@ class MMSHBoardView(QWidget):
         )
         self._contact_input.editingFinished.connect(self._save_contact_phone)
 
+        self._interval_spin = QSpinBox()
+        self._interval_spin.setRange(1, 60)
+        self._interval_spin.setValue(max(1, self._config.group_interval_minutes))
+        self._interval_spin.setSuffix(" daq")
+        self._interval_spin.setToolTip("Har bir guruhga yuborilgandan keyin keyingi guruhgacha kutish vaqti (daqiqa)")
+        self._interval_spin.valueChanged.connect(self._save_interval_minutes)
+
         grid.addWidget(QLabel("Telegram Hisob:"), 0, 0)
         grid.addWidget(self._account_combo, 0, 1)
         grid.addWidget(QLabel("Shablon:"), 0, 2)
@@ -169,7 +177,9 @@ class MMSHBoardView(QWidget):
         grid.addWidget(self._fetch_btn, 0, 5)
 
         grid.addWidget(QLabel("Sizning raqamingiz:"), 1, 0)
-        grid.addWidget(self._contact_input, 1, 1, 1, 5)
+        grid.addWidget(self._contact_input, 1, 1, 1, 3)
+        grid.addWidget(QLabel("Guruh oralig'i:"), 1, 4)
+        grid.addWidget(self._interval_spin, 1, 5)
 
         card_v.addLayout(grid)
         root.addWidget(conn_card)
@@ -266,6 +276,11 @@ class MMSHBoardView(QWidget):
             self._config.save()
         return phone
 
+    def _save_interval_minutes(self, value: int) -> None:
+        if value != self._config.group_interval_minutes:
+            self._config.group_interval_minutes = int(value)
+            self._config.save()
+
     def _set_all_checked(self, checked: bool) -> None:
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
         for r in range(self._table.rowCount()):
@@ -343,12 +358,14 @@ class MMSHBoardView(QWidget):
             QMessageBox.information(self, "No Selection", "Kamida bitta yukni belgilang.")
             return
         contact = self._save_contact_phone()
+        interval_min = self._interval_spin.value()
         try:
             camp = self._service.create_combined_campaign_for_loads(
                 bids,
                 account_id=self._account_combo.currentData(),
                 template_id=self._template_combo.currentData(),
                 contact_override=contact,
+                interval_minutes=interval_min,
             )
         except CampaignValidationError as exc:
             QMessageBox.warning(self, "Validation", str(exc))
@@ -364,12 +381,14 @@ class MMSHBoardView(QWidget):
             QMessageBox.information(self, "Yuk tanlanmagan", "Kamida bitta yukni belgilang.")
             return
         contact = self._save_contact_phone()
+        interval_min = self._interval_spin.value()
         try:
             camp = self._service.create_combined_campaign_for_loads(
                 bids,
                 account_id=self._account_combo.currentData(),
                 template_id=self._template_combo.currentData(),
                 contact_override=contact,
+                interval_minutes=interval_min,
             )
             preview = self._campaigns.preview_campaign(camp.id)
         except CampaignValidationError as exc:
@@ -403,6 +422,7 @@ class MMSHBoardView(QWidget):
                 api_id=api_id,
                 api_hash=api_hash,
                 stop_event=self._stop_event,
+                delay_seconds=float(camp.interval_seconds),
             )
             if res.sent_count > 0:
                 self._service.mark_distributed(bids)

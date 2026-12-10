@@ -83,10 +83,10 @@ class CampaignDialog(QDialog):
         self._daily_limit.setRange(1, 200)
         self._daily_limit.setValue(30)
 
-        self._interval_sec = QSpinBox()
-        self._interval_sec.setRange(5, 3600)
-        self._interval_sec.setValue(120)
-        self._interval_sec.setSuffix(" s")
+        self._interval_min = QSpinBox()
+        self._interval_min.setRange(1, 120)
+        self._interval_min.setValue(2)
+        self._interval_min.setSuffix(" daq")
 
         top_form.addWidget(QLabel("Campaign Name *"), 0, 0)
         top_form.addWidget(self._name_input, 0, 1, 1, 3)
@@ -96,8 +96,8 @@ class CampaignDialog(QDialog):
         top_form.addWidget(self._template_combo, 1, 3)
         top_form.addWidget(QLabel("Daily Limit"), 2, 0)
         top_form.addWidget(self._daily_limit, 2, 1)
-        top_form.addWidget(QLabel("Interval (sec)"), 2, 2)
-        top_form.addWidget(self._interval_sec, 2, 3)
+        top_form.addWidget(QLabel("Oraliq (daqiqa)"), 2, 2)
+        top_form.addWidget(self._interval_min, 2, 3)
         root.addLayout(top_form)
 
         # Placeholder values
@@ -203,7 +203,7 @@ class CampaignDialog(QDialog):
         if self._existing is not None:
             self._name_input.setText(self._existing.name)
             self._daily_limit.setValue(self._existing.daily_limit)
-            self._interval_sec.setValue(self._existing.interval_seconds)
+            self._interval_min.setValue(max(1, round(self._existing.interval_seconds / 60)))
 
             if self._existing.account_id is not None:
                 idx = self._account_combo.findData(self._existing.account_id)
@@ -312,7 +312,7 @@ class CampaignDialog(QDialog):
                     included_group_ids=sorted(self._included_ids),
                     excluded_group_ids=sorted(self._excluded_ids),
                     daily_limit=self._daily_limit.value(),
-                    interval_seconds=self._interval_sec.value(),
+                    interval_seconds=self._interval_min.value() * 60,
                 )
             else:
                 self._saved_campaign = self._campaign_service.update_campaign(
@@ -324,7 +324,7 @@ class CampaignDialog(QDialog):
                     included_group_ids=sorted(self._included_ids),
                     excluded_group_ids=sorted(self._excluded_ids),
                     daily_limit=self._daily_limit.value(),
-                    interval_seconds=self._interval_sec.value(),
+                    interval_seconds=self._interval_min.value() * 60,
                 )
         except CampaignValidationError as exc:
             QMessageBox.warning(self, "Campaign Validation", str(exc))
