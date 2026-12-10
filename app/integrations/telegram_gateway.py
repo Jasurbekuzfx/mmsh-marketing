@@ -23,7 +23,7 @@ from telethon.errors import (
     UserBannedInChannelError,
 )
 from telethon.sessions import StringSession
-from telethon.tl.types import Channel, Chat
+from telethon.tl.types import Channel, Chat, PeerChannel, PeerChat
 
 from app.core.exceptions import IntegrationError
 
@@ -449,6 +449,7 @@ class TelegramGateway:
         api_hash: str,
         tg_group_id: int,
         message_text: str,
+        group_type: str = "supergroup",
     ) -> int:
         """Send a single message to an authorized Telegram group and return message_id."""
         if not session_string:
@@ -458,13 +459,28 @@ class TelegramGateway:
         if not message_text.strip():
             raise IntegrationError("Cannot send an empty message.")
 
+        if tg_group_id > 0:
+            if group_type in ("supergroup", "channel"):
+                target_peer: object = PeerChannel(tg_group_id)
+            elif group_type == "group":
+                target_peer = PeerChat(tg_group_id)
+            else:
+                target_peer = tg_group_id
+        else:
+            target_peer = tg_group_id
+
         async def _op() -> int:
             client = TelegramClient(StringSession(session_string), api_id, api_hash.strip())
             try:
                 await client.connect()
                 if not await client.is_user_authorized():
                     raise SessionExpiredError("Telegram session has expired. Please re-authorize.")
-                sent = await client.send_message(tg_group_id, message_text)
+                try:
+                    entity = await client.get_input_entity(target_peer)
+                except ValueError:
+                    await client.get_dialogs()
+                    entity = await client.get_input_entity(target_peer)
+                sent = await client.send_message(entity, message_text)
                 return int(getattr(sent, "id", 0) or 0)
             except SessionExpiredError:
                 raise

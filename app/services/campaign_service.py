@@ -377,6 +377,7 @@ class CampaignService:
                 skipped_count += 1
                 continue
 
+            sent_this_step = False
             try:
                 msg_id = self._gateway.send_group_message(
                     session_string=session_str,
@@ -384,6 +385,7 @@ class CampaignService:
                     api_hash=resolved_hash,
                     tg_group_id=grp.tg_group_id,
                     message_text=preview.rendered_message,
+                    group_type=grp.group_type,
                 )
                 self._history.record(
                     campaign_id=campaign_id,
@@ -395,8 +397,9 @@ class CampaignService:
                     detail="Dispatched successfully",
                 )
                 sent_count += 1
+                sent_this_step = True
                 if on_progress:
-                    on_progress(idx, total, f"SENT -> {grp.title} (msg_id={msg_id})")
+                    on_progress(idx, total, f"Yuborildi -> {grp.title} (msg_id={msg_id})")
             except TelegramRateLimitError as exc:
                 # Immediately pause entire campaign and require manual review
                 reason = f"FloodWait ({exc.seconds}s): {exc}"
@@ -477,7 +480,11 @@ class CampaignService:
                 if on_progress:
                     on_progress(idx, total, f"FAILED -> {grp.title}: {exc}")
 
-            if delay_seconds > 0 and idx < total:
+            if sent_this_step and delay_seconds > 0 and idx < total:
+                if on_progress:
+                    mins = max(1, round(delay_seconds / 60)) if delay_seconds >= 60 else 0
+                    wait_txt = f"{mins} daq" if mins else f"{int(delay_seconds)} s"
+                    on_progress(idx, total, f"Keyingi guruhgacha {wait_txt} kutilmoqda...")
                 if stop_event is not None:
                     stop_event.wait(timeout=delay_seconds)
                 else:

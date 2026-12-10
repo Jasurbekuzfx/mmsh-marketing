@@ -274,3 +274,27 @@ def test_emergency_stop_and_pause_resume_and_no_retry_on_prohibited(phase4_env) 
     assert res_resumed.final_status == "COMPLETED"
     assert res_resumed.failed_count == 1
     assert res_resumed.skipped_count == 1
+
+
+def test_failed_send_does_not_wait_interval(phase4_env) -> None:
+    import time
+
+    _db, tpl_service, camp_service, gateway, acc, groups = phase4_env
+    tpl = tpl_service.create_template(name="No Wait On Fail", body="Cargo {origin}")
+    g_uz = next(g for g in groups if g.tg_group_id == 2001)
+    g_alm = next(g for g in groups if g.tg_group_id == 2002)
+
+    camp = camp_service.create_campaign(
+        name="Fail Fast",
+        account_id=acc.id,
+        template_id=tpl.id,
+        payload={"origin": "Tashkent"},
+        included_group_ids=[g_uz.id, g_alm.id],
+    )
+
+    gateway.send_group_message.side_effect = RuntimeError("Entity error")
+    t0 = time.perf_counter()
+    res = camp_service.execute_campaign(camp.id, api_id=123, api_hash="abc", delay_seconds=10.0)
+    elapsed = time.perf_counter() - t0
+    assert res.failed_count == 2
+    assert elapsed < 1.0

@@ -39,6 +39,7 @@ from app.ui.views.campaign_dialog import CampaignPreviewDialog
 
 
 class _BoardWorker(QThread):
+    progress = Signal(int, int, str)
     succeeded = Signal(object)
     failed = Signal(object)
 
@@ -222,6 +223,14 @@ class MMSHBoardView(QWidget):
         self._distribute_btn.setObjectName("PrimaryButton")
         self._distribute_btn.clicked.connect(self._on_combine_and_distribute)
 
+        self._stop_btn = QPushButton("To'xtatish (STOP)")
+        self._stop_btn.setStyleSheet(
+            "background-color: #DC2626; color: #FFFFFF; border: none; "
+            "border-radius: 8px; padding: 7px 14px; font-weight: 700;"
+        )
+        self._stop_btn.setEnabled(False)
+        self._stop_btn.clicked.connect(self._on_stop_dispatch)
+
         draft_btn = QPushButton("Save Draft Only")
         draft_btn.setObjectName("SecondaryButton")
         draft_btn.clicked.connect(self._on_create_draft_only)
@@ -230,10 +239,15 @@ class MMSHBoardView(QWidget):
         skip_btn.setObjectName("SecondaryButton")
         skip_btn.clicked.connect(self._on_skip_selected)
 
-        for b in (self._distribute_btn, draft_btn, skip_btn):
+        for b in (self._distribute_btn, self._stop_btn, draft_btn, skip_btn):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             actions.addWidget(b)
         t_lay.addLayout(actions)
+
+        self._live_status_lbl = QLabel("")
+        self._live_status_lbl.setObjectName("BadgeAccent")
+        self._live_status_lbl.setVisible(False)
+        t_lay.addWidget(self._live_status_lbl)
 
         self._table = QTableWidget(0, 11)
         self._table.setHorizontalHeaderLabels(
@@ -425,7 +439,10 @@ class MMSHBoardView(QWidget):
 
         self._stop_event.clear()
         self._distribute_btn.setEnabled(False)
+        self._stop_btn.setEnabled(True)
         self._distribute_btn.setText("Yuborilmoqda...")
+        self._live_status_lbl.setText("Tarqatish boshlanmoqda...")
+        self._live_status_lbl.setVisible(True)
 
         env_id = os.environ.get("TELEGRAM_API_ID", "").strip()
         api_id = int(env_id) if env_id.isdigit() else None
@@ -445,12 +462,15 @@ class MMSHBoardView(QWidget):
                     api_hash=api_hash,
                     stop_event=self._stop_event,
                     delay_seconds=float(current_camp.interval_seconds),
+                    on_progress=lambda i, t, msg: self._worker.progress.emit(i, t, msg) if self._worker else None,
                 )
                 last_res = res
                 if res.sent_count > 0:
                     self._service.mark_distributed(bids)
                 if repeat_min <= 0 or res.final_status in ("PAUSED", "STOPPED") or self._stop_event.is_set():
                     break
+                if self._worker:
+                    self._worker.progress.emit(100, 100, f"Sikl tugadi. {repeat_min} daqdan keyin qayta tarqatiladi...")
                 if self._stop_event.wait(timeout=float(repeat_min * 60)):
                     break
                 current_camp = self._service.create_combined_campaign_for_loads(
@@ -463,13 +483,27 @@ class MMSHBoardView(QWidget):
             return last_res
 
         self._worker = _BoardWorker(_dispatch, self)
+        self._worker.progress.connect(self._on_dispatch_progress)
         self._worker.succeeded.connect(self._on_dispatch_done)
         self._worker.failed.connect(self._on_worker_err)
         self._worker.start()
 
+    def _on_dispatch_progress(self, idx: int, total: int, msg: str) -> None:
+        self._live_status_lbl.setText(f"[{idx}/{total}] {msg}")
+        self._live_status_lbl.setVisible(True)
+
+    def _on_stop_dispatch(self) -> None:
+        self._stop_event.set()
+        self._stop_btn.setEnabled(False)
+        self._live_status_lbl.setText("To'xtatilmoqda...")
+
     def _on_dispatch_done(self, res: ExecutionResult) -> None:
         self._distribute_btn.setEnabled(True)
+        self._stop_btn.setEnabled(False)
         self._distribute_btn.setText("Tanlangan yuklarni birlashtirib tarqatish")
+        self._live_status_lbl.setText(
+            f"Yakunlandi: {res.final_status} | Yuborildi: {res.sent_count} | Xato: {res.failed_count}"
+        )
         self.refresh()
         self.campaign_created.emit(res.campaign_id)
         msg = (
