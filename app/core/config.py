@@ -36,7 +36,7 @@ class AppConfig:
     sidebar_collapsed: bool = False
     default_currency: str = "USD"
     timezone: str = "Asia/Tashkent"
-    mmsh_board_url: str = "http://localhost:4000"
+    mmsh_board_url: str = "https://mmsh-board-backend.onrender.com"
     custom_contact_phone: str = ""
     window_width: int = 1380
     window_height: int = 860
@@ -78,12 +78,15 @@ class AppConfig:
         if cfg.config_file.exists():
             try:
                 raw = json.loads(cfg.config_file.read_text(encoding="utf-8"))
+                raw_url = str(raw.get("mmsh_board_url", cfg.mmsh_board_url)).strip()
+                if not raw_url or raw_url == "http://localhost:4000" or "vercel.app" in raw_url:
+                    raw_url = cfg.mmsh_board_url
                 return cls(
                     theme=str(raw.get("theme", cfg.theme)),
                     sidebar_collapsed=bool(raw.get("sidebar_collapsed", cfg.sidebar_collapsed)),
                     default_currency=str(raw.get("default_currency", cfg.default_currency)),
                     timezone=str(raw.get("timezone", cfg.timezone)),
-                    mmsh_board_url=str(raw.get("mmsh_board_url", cfg.mmsh_board_url)),
+                    mmsh_board_url=raw_url,
                     custom_contact_phone=str(raw.get("custom_contact_phone", cfg.custom_contact_phone)),
                     window_width=int(raw.get("window_width", cfg.window_width)),
                     window_height=int(raw.get("window_height", cfg.window_height)),

@@ -110,26 +110,42 @@ class MMSHBoardView(QWidget):
         self._groups_badge.setObjectName("BadgeAccent")
         header.addWidget(self._groups_badge)
 
-        self._conn_badge = QLabel("Not Checked")
+        self._conn_badge = QLabel("Tayyor")
         self._conn_badge.setObjectName("BadgeAccent")
         header.addWidget(self._conn_badge)
+
+        self._server_toggle_btn = QPushButton("Server")
+        self._server_toggle_btn.setObjectName("SecondaryButton")
+        self._server_toggle_btn.setCheckable(True)
+        self._server_toggle_btn.toggled.connect(lambda ch: self._server_row.setVisible(ch))
+        header.addWidget(self._server_toggle_btn)
         root.addLayout(header)
 
         # Connection & Dispatch Settings Card
         conn_card = QFrame()
         conn_card.setObjectName("PanelCard")
-        grid = QGridLayout(conn_card)
-        grid.setContentsMargins(18, 16, 18, 16)
-        grid.setSpacing(10)
+        card_v = QVBoxLayout(conn_card)
+        card_v.setContentsMargins(18, 16, 18, 16)
+        card_v.setSpacing(10)
 
+        # Hidden Server URL row (pre-configured to https://mmsh-board-backend.onrender.com)
+        self._server_row = QWidget()
+        self._server_row.setVisible(False)
+        srv_lay = QHBoxLayout(self._server_row)
+        srv_lay.setContentsMargins(0, 0, 0, 0)
         self._url_input = QLineEdit(self._config.mmsh_board_url)
-        self._url_input.setPlaceholderText("Backend API URL (masalan: https://...-backend.onrender.com yoki http://localhost:4000)")
-
         self._test_btn = QPushButton("Test Connection")
         self._test_btn.setObjectName("SecondaryButton")
         self._test_btn.clicked.connect(self._on_test_connection)
+        srv_lay.addWidget(QLabel("Backend API:"))
+        srv_lay.addWidget(self._url_input, 1)
+        srv_lay.addWidget(self._test_btn)
+        card_v.addWidget(self._server_row)
 
-        self._fetch_btn = QPushButton("Fetch Active Loads")
+        grid = QGridLayout()
+        grid.setSpacing(10)
+
+        self._fetch_btn = QPushButton("Yuklarni yangilash")
         self._fetch_btn.setObjectName("PrimaryButton")
         self._fetch_btn.clicked.connect(self._on_fetch_loads)
 
@@ -145,21 +161,17 @@ class MMSHBoardView(QWidget):
         )
         self._contact_input.editingFinished.connect(self._save_contact_phone)
 
-        grid.addWidget(QLabel("Backend API URL:"), 0, 0)
-        grid.addWidget(self._url_input, 0, 1, 1, 3)
-        grid.addWidget(self._test_btn, 0, 4)
+        grid.addWidget(QLabel("Telegram Hisob:"), 0, 0)
+        grid.addWidget(self._account_combo, 0, 1)
+        grid.addWidget(QLabel("Shablon:"), 0, 2)
+        grid.addWidget(self._template_combo, 0, 3)
+        grid.addWidget(self._status_filter, 0, 4)
         grid.addWidget(self._fetch_btn, 0, 5)
 
-        grid.addWidget(QLabel("Telegram Hisob:"), 1, 0)
-        grid.addWidget(self._account_combo, 1, 1)
-        grid.addWidget(QLabel("Shablon:"), 1, 2)
-        grid.addWidget(self._template_combo, 1, 3)
-        grid.addWidget(QLabel("Filter:"), 1, 4)
-        grid.addWidget(self._status_filter, 1, 5)
+        grid.addWidget(QLabel("Sizning raqamingiz:"), 1, 0)
+        grid.addWidget(self._contact_input, 1, 1, 1, 5)
 
-        grid.addWidget(QLabel("Sizning raqamingiz:"), 2, 0)
-        grid.addWidget(self._contact_input, 2, 1, 1, 5)
-
+        card_v.addLayout(grid)
         root.addWidget(conn_card)
 
         # Loads Table Card
@@ -186,7 +198,7 @@ class MMSHBoardView(QWidget):
         actions.addWidget(clear_sel_btn)
         actions.addStretch(1)
 
-        self._distribute_btn = QPushButton("Combine & Distribute Selected")
+        self._distribute_btn = QPushButton("Tanlangan yuklarni birlashtirib tarqatish")
         self._distribute_btn.setObjectName("PrimaryButton")
         self._distribute_btn.clicked.connect(self._on_combine_and_distribute)
 
@@ -403,7 +415,7 @@ class MMSHBoardView(QWidget):
 
     def _on_dispatch_done(self, res: ExecutionResult) -> None:
         self._distribute_btn.setEnabled(True)
-        self._distribute_btn.setText("Combine & Distribute Selected")
+        self._distribute_btn.setText("Tanlangan yuklarni birlashtirib tarqatish")
         self.refresh()
         self.campaign_created.emit(res.campaign_id)
         msg = (
