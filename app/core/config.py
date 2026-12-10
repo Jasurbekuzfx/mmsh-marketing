@@ -37,6 +37,7 @@ class AppConfig:
     default_currency: str = "USD"
     timezone: str = "Asia/Tashkent"
     mmsh_board_url: str = "http://localhost:4000"
+    custom_contact_phone: str = ""
     window_width: int = 1380
     window_height: int = 860
     log_level: str = "INFO"
@@ -83,6 +84,7 @@ class AppConfig:
                     default_currency=str(raw.get("default_currency", cfg.default_currency)),
                     timezone=str(raw.get("timezone", cfg.timezone)),
                     mmsh_board_url=str(raw.get("mmsh_board_url", cfg.mmsh_board_url)),
+                    custom_contact_phone=str(raw.get("custom_contact_phone", cfg.custom_contact_phone)),
                     window_width=int(raw.get("window_width", cfg.window_width)),
                     window_height=int(raw.get("window_height", cfg.window_height)),
                     log_level=str(raw.get("log_level", cfg.log_level)),

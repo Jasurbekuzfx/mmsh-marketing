@@ -49,6 +49,11 @@ class MMSHBoardClient:
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:
                 raw = resp.read().decode("utf-8")
+                if raw.lstrip().startswith("<"):
+                    raise IntegrationError(
+                        "HTML sahifa qaytdi (JSON emas). Vercel frontend URL o'rniga Backend API manzilini kiriting "
+                        "(masalan: https://...-backend.onrender.com yoki http://localhost:4000)."
+                    )
                 return json.loads(raw)
         except urllib.error.HTTPError as exc:
             raise IntegrationError(f"MMSH Board HTTP {exc.code}: {exc.reason}") from exc

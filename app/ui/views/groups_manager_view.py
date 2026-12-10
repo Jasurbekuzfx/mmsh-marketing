@@ -372,7 +372,10 @@ class GroupsManagerView(QWidget):
             return
         group = self._service.get_group(gid)
         if group is not None:
-            self._service.set_group_selected(gid, not group.is_selected)
+            new_state = not group.is_selected
+            self._service.set_group_selected(gid, new_state)
+            if new_state and group.can_send_messages and not group.permits_promotional:
+                self._service._groups.set_promotional_permission(gid, True)
             self.refresh()
 
     def _on_edit_metadata(self) -> None:

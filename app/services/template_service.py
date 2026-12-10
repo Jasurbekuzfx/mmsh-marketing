@@ -127,3 +127,22 @@ class TemplateService:
 
     def list_templates(self, search_text: str = "") -> list[MessageTemplate]:
         return self._repo.list_all(search_text=search_text)
+
+    def ensure_default_template(self) -> MessageTemplate:
+        """Create a ready-to-use default freight template if none exist yet."""
+        existing = self._repo.list_all()
+        if existing:
+            return existing[0]
+        return self.create_template(
+            name="MMSH Standart Yuk E'loni",
+            description="Default freight announcement template",
+            category="freight",
+            body=(
+                "🚛 YUK BOR: {origin} ➔ {destination}\n"
+                "📦 Yuk: {cargo}\n"
+                "⚖️ Og'irligi: {weight} | 🚚 Transport: {vehicle}\n"
+                "💰 Narxi: {price}\n"
+                "📅 Yuklash sanasi: {loading_date}\n"
+                "📞 Aloqa: {contact}"
+            ),
+        )

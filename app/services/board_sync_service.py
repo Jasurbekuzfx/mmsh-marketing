@@ -5,15 +5,18 @@ from __future__ import annotations
 from typing import Optional
 
 from app.database.board_repository import BoardRepository, SyncedBoardCargo
+from app.database.campaign_repository import TemplateRepository
 from app.database.connection import DatabaseManager
-from app.database.models import Campaign
+from app.database.models import Campaign, MessageTemplate, TelegramGroup
 from app.database.telegram_repository import TelegramGroupFilter, TelegramGroupRepository
 from app.integrations.mmsh_board_client import MMSHBoardClient
-from app.services.campaign_service import CampaignService
+from app.services.campaign_service import CampaignService, CampaignValidationError
 
 
 class BoardSyncService:
     """Pulls active loads from MMSH Board and converts them into Telegram campaigns."""
+
+    COMBINED_TEMPLATE_NAME = "MMSH Birlashtirilgan Yuklar"
 
     def __init__(
         self,
@@ -23,6 +26,7 @@ class BoardSyncService:
     ) -> None:
         self._repo = BoardRepository(db)
         self._groups = TelegramGroupRepository(db)
+        self._templates = TemplateRepository(db)
         self._campaigns = campaign_service
         self._client = client or MMSHBoardClient()
 
@@ -45,12 +49,40 @@ class BoardSyncService:
     def mark_skipped(self, board_cargo_id: str) -> None:
         self._repo.set_status(board_cargo_id, "SKIPPED")
 
+    def mark_distributed(self, board_cargo_ids: list[str]) -> None:
+        for bid in board_cargo_ids:
+            self._repo.set_status(bid, "DISTRIBUTED")
+
+    def get_eligible_groups(self) -> list[TelegramGroup]:
+        return [
+            g
+            for g in self._groups.list_groups(
+                TelegramGroupFilter(selected_only=True, can_post_only=True)
+            )
+            if g.id is not None and g.permits_promotional
+        ]
+
+    def _ensure_combined_template(self) -> MessageTemplate:
+        for t in self._templates.list_all():
+            if t.name == self.COMBINED_TEMPLATE_NAME:
+                return t
+        return self._templates.create(
+            MessageTemplate(
+                id=None,
+                name=self.COMBINED_TEMPLATE_NAME,
+                description="Auto-created template for combined MMSH Board loads",
+                category="freight",
+                body="🚛 MMSH LOGISTIC — DOLZARB YUKLAR:\n\n{cargo}\n\n📞 Aloqa: {contact}",
+            )
+        )
+
     def create_campaign_for_load(
         self,
         board_cargo_id: str,
         *,
         account_id: Optional[int],
         template_id: Optional[int],
+        contact_override: str = "",
         included_group_ids: Optional[list[int]] = None,
     ) -> Campaign:
         cargo = self._repo.get_cargo(board_cargo_id)
@@ -58,13 +90,9 @@ class BoardSyncService:
             raise ValueError("Board load not found in local database.")
 
         if included_group_ids is None:
-            # Use currently selected & promotional-permitted groups from Groups Manager
-            eligible = [
-                g.id
-                for g in self._groups.list_groups(TelegramGroupFilter(selected_only=True, can_post_only=True))
-                if g.id is not None and g.permits_promotional
-            ]
-            included_group_ids = eligible
+            included_group_ids = [g.id for g in self.get_eligible_groups() if g.id is not None]
+
+        final_contact = contact_override.strip() or cargo.phone
 
         payload = {
             "origin": cargo.origin,
@@ -74,7 +102,7 @@ class BoardSyncService:
             "vehicle": cargo.truck_type,
             "price": cargo.price or "Kelishilgan",
             "loading_date": cargo.loading_date,
-            "contact": cargo.phone,
+            "contact": final_contact,
         }
 
         camp = self._campaigns.create_campaign(
@@ -85,4 +113,67 @@ class BoardSyncService:
             included_group_ids=included_group_ids,
         )
         self._repo.link_campaign(board_cargo_id, camp.id, status="CAMPAIGN_CREATED")
+        return camp
+
+    def create_combined_campaign_for_loads(
+        self,
+        board_cargo_ids: list[str],
+        *,
+        account_id: Optional[int],
+        template_id: Optional[int],
+        contact_override: str = "",
+        included_group_ids: Optional[list[int]] = None,
+    ) -> Campaign:
+        """Combine 1 or more MMSH Board loads into a single campaign with contact phone override."""
+        if not board_cargo_ids:
+            raise CampaignValidationError("Kamida bitta yukni tanlang.")
+
+        if len(board_cargo_ids) == 1:
+            return self.create_campaign_for_load(
+                board_cargo_ids[0],
+                account_id=account_id,
+                template_id=template_id,
+                contact_override=contact_override,
+                included_group_ids=included_group_ids,
+            )
+
+        cargos: list[SyncedBoardCargo] = []
+        for bid in board_cargo_ids:
+            c = self._repo.get_cargo(bid)
+            if c is not None:
+                cargos.append(c)
+
+        if not cargos:
+            raise CampaignValidationError("Tanlangan yuklar topilmadi.")
+
+        if included_group_ids is None:
+            included_group_ids = [g.id for g in self.get_eligible_groups() if g.id is not None]
+
+        lines: list[str] = []
+        for idx, c in enumerate(cargos, start=1):
+            desc = f"{c.cargo_type} ({c.description})".strip(" ()")
+            price_str = c.price or "Kelishilgan"
+            lines.append(
+                f"{idx}) [{c.code}] {c.origin} ➔ {c.destination}\n"
+                f"   📦 {desc} | ⚖️ {c.weight} | 🚚 {c.truck_type} | 💰 {price_str} | 📅 {c.loading_date}"
+            )
+
+        combined_tpl = self._ensure_combined_template()
+        final_contact = contact_override.strip() or cargos[0].phone
+        codes = ", ".join(c.code for c in cargos[:3])
+        if len(cargos) > 3:
+            codes += f" +{len(cargos) - 3}"
+
+        camp = self._campaigns.create_campaign(
+            name=f"Birlashtirilgan ({len(cargos)} yuk): {codes}",
+            account_id=account_id,
+            template_id=combined_tpl.id,
+            payload={
+                "cargo": "\n\n".join(lines),
+                "contact": final_contact,
+            },
+            included_group_ids=included_group_ids,
+        )
+        for c in cargos:
+            self._repo.link_campaign(c.board_cargo_id, camp.id, status="CAMPAIGN_CREATED")
         return camp
