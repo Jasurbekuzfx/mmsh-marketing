@@ -1,0 +1,40 @@
+# Python & virtual environments
+.venv/
+.venv_win/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# PyInstaller & Inno Setup outputs
+build/
+dist/
+Installer/
+*.egg-info/
+
+# Telegram sessions, keys, and credentials
+*.session
+*.session*
+*.enc
+*.key
+.session.key
+sessions/
+.env
+.env.*
+
+# Local SQLite databases, config, and logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+config.json
+logs/
+*.log
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
