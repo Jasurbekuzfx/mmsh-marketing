@@ -351,6 +351,9 @@ class TelegramService:
     def set_group_selected(self, group_id: int, selected: bool) -> None:
         self._groups.set_selected(group_id, selected)
 
+    def set_groups_selected(self, group_ids: list[int], selected: bool) -> None:
+        self._groups.set_many_selected(group_ids, selected)
+
     def update_group_metadata(self, group_id: int, category: str, notes: str) -> None:
         self._groups.update_category_and_notes(group_id, category, notes)
 

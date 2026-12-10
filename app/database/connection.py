@@ -216,6 +216,13 @@ class DatabaseManager:
                 conn.execute(f"ALTER TABLE telegram_groups ADD COLUMN {col_name} {col_def};")
                 logger.info("Migrated telegram_groups: added column %s", col_name)
 
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tg_groups_selected_title ON telegram_groups(is_selected, title);"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tg_groups_account ON telegram_groups(account_id);"
+        )
+
     def _migrate_campaign_tables(self, conn: sqlite3.Connection) -> None:
         """Safely add Phase 4 columns and campaign_groups table."""
         tpl_cols = {

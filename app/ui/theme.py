@@ -303,7 +303,7 @@ def build_stylesheet(p: ThemePalette) -> str:
         border-bottom: 2px solid {p.accent};
     }}
 
-    QTableWidget {{
+    QTableWidget, QTableView {{
         background-color: {p.bg_card};
         color: {p.text_primary};
         gridline-color: {p.border};

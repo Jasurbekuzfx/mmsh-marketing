@@ -1,11 +1,11 @@
-"""Groups Manager view for searching, filtering, categorizing, and selecting Telegram groups."""
+"""Groups Manager view using a virtualized QTableView for instant rendering with thousands of groups."""
 
 from __future__ import annotations
 
 import os
-from typing import Optional
+from typing import Any, Optional
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -20,8 +20,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QTableWidget,
-    QTableWidgetItem,
+    QTableView,
     QVBoxLayout,
     QWidget,
 )
@@ -35,7 +34,13 @@ class _SyncGroupsThread(QThread):
     succeeded = Signal(int)
     failed = Signal(object)
 
-    def __init__(self, service: TelegramService, account_id: int, api_id: Optional[int], api_hash: Optional[str]) -> None:
+    def __init__(
+        self,
+        service: TelegramService,
+        account_id: int,
+        api_id: Optional[int],
+        api_hash: Optional[str],
+    ) -> None:
         super().__init__()
         self._service = service
         self._account_id = account_id
@@ -52,6 +57,87 @@ class _SyncGroupsThread(QThread):
             self.succeeded.emit(cnt)
         except Exception as exc:
             self.failed.emit(exc)
+
+
+class GroupsTableModel(QAbstractTableModel):
+    """Virtualized table model so 5,000+ Telegram groups render with zero UI lag."""
+
+    HEADERS = (
+        "ID",
+        "Selected",
+        "Group Name",
+        "Group ID",
+        "Type",
+        "Members",
+        "Username / Link",
+        "Can Post",
+        "Category",
+        "Notes",
+    )
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._groups: list[TelegramGroup] = []
+
+    def set_groups(self, groups: list[TelegramGroup]) -> None:
+        self.beginResetModel()
+        self._groups = list(groups)
+        self.endResetModel()
+
+    def group_at(self, row: int) -> Optional[TelegramGroup]:
+        if 0 <= row < len(self._groups):
+            return self._groups[row]
+        return None
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # type: ignore[override]
+        return 0 if parent.isValid() else len(self._groups)
+
+    def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # type: ignore[override]
+        return 0 if parent.isValid() else len(self.HEADERS)
+
+    def headerData(  # type: ignore[override]
+        self,
+        section: int,
+        orientation: Qt.Orientation,
+        role: int = Qt.ItemDataRole.DisplayRole,
+    ) -> Any:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return self.HEADERS[section]
+        return None
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:  # type: ignore[override]
+        if not index.isValid():
+            return None
+        g = self._groups[index.row()]
+        col = index.column()
+
+        if role == Qt.ItemDataRole.UserRole:
+            return g.id
+
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+
+        if col == 0:
+            return str(g.id or "")
+        if col == 1:
+            return "Yes" if g.is_selected else "No"
+        if col == 2:
+            return g.title
+        if col == 3:
+            return str(g.tg_group_id)
+        if col == 4:
+            return g.group_type
+        if col == 5:
+            return str(g.member_count) if g.member_count > 0 else "—"
+        if col == 6:
+            return f"@{g.username}" if g.username else (g.invite_link or "Private")
+        if col == 7:
+            return "Yes" if g.can_send_messages else "Restricted"
+        if col == 8:
+            return g.category
+        if col == 9:
+            return g.notes
+        return None
 
 
 class _EditGroupMetadataDialog(QDialog):
@@ -94,7 +180,7 @@ class _EditGroupMetadataDialog(QDialog):
 
 
 class GroupsManagerView(QWidget):
-    """Manage synchronized Telegram groups, categories, notes, and selection state."""
+    """Manage synchronized Telegram groups, categories, notes, and bulk selection."""
 
     view_group_requested = Signal(int)
 
@@ -106,6 +192,10 @@ class GroupsManagerView(QWidget):
         super().__init__(parent)
         self._service = service
         self._sync_thread: Optional[_SyncGroupsThread] = None
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(200)
+        self._search_timer.timeout.connect(self.refresh)
 
         self._build_ui()
         self.refresh()
@@ -155,7 +245,8 @@ class GroupsManagerView(QWidget):
         f_grid.setVerticalSpacing(8)
 
         self._f_search = QLineEdit()
-        self._f_search.setPlaceholderText("Search group name, @username, category, notes...")
+        self._f_search.setPlaceholderText("Qidirish (nom, @username, kategoriya)...")
+        self._f_search.textChanged.connect(lambda _t: self._search_timer.start())
 
         self._f_type = QComboBox()
         self._f_type.addItems(["ALL", "group", "supergroup", "channel"])
@@ -190,7 +281,7 @@ class GroupsManagerView(QWidget):
 
         root.addWidget(filter_card)
 
-        # Action Toolbar + Table
+        # Action Toolbar + Virtualized Table
         table_card = QFrame()
         table_card.setObjectName("PanelCard")
         t_layout = QVBoxLayout(table_card)
@@ -203,49 +294,53 @@ class GroupsManagerView(QWidget):
         actions.addWidget(self._count_lbl)
         actions.addStretch(1)
 
-        self._toggle_sel_btn = QPushButton("Select / Deselect")
-        self._toggle_sel_btn.setObjectName("SecondaryButton")
-        self._toggle_sel_btn.clicked.connect(self._on_toggle_selected)
+        self._select_btn = QPushButton("Belgilash (Select)")
+        self._select_btn.setObjectName("PrimaryButton")
+        self._select_btn.clicked.connect(lambda: self._on_bulk_select(True))
+
+        self._deselect_btn = QPushButton("Bekor qilish (Deselect)")
+        self._deselect_btn.setObjectName("SecondaryButton")
+        self._deselect_btn.clicked.connect(lambda: self._on_bulk_select(False))
 
         self._edit_meta_btn = QPushButton("Category & Notes")
         self._edit_meta_btn.setObjectName("SecondaryButton")
         self._edit_meta_btn.clicked.connect(self._on_edit_metadata)
 
         self._details_btn = QPushButton("View Details")
-        self._details_btn.setObjectName("PrimaryButton")
+        self._details_btn.setObjectName("SecondaryButton")
         self._details_btn.clicked.connect(self._on_view_details)
 
-        for b in (self._toggle_sel_btn, self._edit_meta_btn, self._details_btn):
+        for b in (self._select_btn, self._deselect_btn, self._edit_meta_btn, self._details_btn):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             actions.addWidget(b)
         t_layout.addLayout(actions)
 
-        self._table = QTableWidget(0, 10)
-        self._table.setHorizontalHeaderLabels(
-            [
-                "ID",
-                "Selected",
-                "Group Name",
-                "Group ID",
-                "Type",
-                "Members",
-                "Username / Link",
-                "Can Post",
-                "Category",
-                "Notes",
-            ]
-        )
+        self._model = GroupsTableModel(self)
+        self._table = QTableView()
+        self._table.setModel(self._model)
         self._table.setAlternatingRowColors(True)
-        self._table.setSortingEnabled(True)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.verticalHeader().setVisible(False)
-        self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self._table.verticalHeader().setDefaultSectionSize(32)
+        self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self._table.horizontalHeader().setStretchLastSection(True)
+
+        # Fixed initial widths avoid expensive O(N) cell measurement
+        col_widths = (55, 75, 250, 115, 95, 80, 150, 90, 110)
+        for idx, w in enumerate(col_widths):
+            self._table.setColumnWidth(idx, w)
+
         self._table.setMinimumHeight(340)
-        self._table.doubleClicked.connect(self._on_view_details)
+        self._table.doubleClicked.connect(self._on_toggle_double_click)
         t_layout.addWidget(self._table)
+
+        tip = QLabel(
+            "Maslahat: Shift yoki Ctrl tugmasi bilan bir nechta guruhni belgilab, bittada 'Belgilash (Select)' bosishingiz mumkin."
+        )
+        tip.setObjectName("MutedLabel")
+        t_layout.addWidget(tip)
 
         root.addWidget(table_card, 1)
         scroll.setWidget(container)
@@ -275,7 +370,6 @@ class GroupsManagerView(QWidget):
         )
 
     def refresh(self) -> None:
-        # Refresh account selector
         prev_acc = self._sync_account_combo.currentData()
         self._sync_account_combo.clear()
         for acc in self._service.list_accounts():
@@ -286,7 +380,6 @@ class GroupsManagerView(QWidget):
             if idx >= 0:
                 self._sync_account_combo.setCurrentIndex(idx)
 
-        # Refresh category filter options
         prev_cat = self._f_category.currentText()
         cats = self._service.get_group_categories()
         self._f_category.clear()
@@ -297,40 +390,23 @@ class GroupsManagerView(QWidget):
             self._f_category.setCurrentIndex(cat_idx)
 
         groups = self._service.list_groups(self._build_filter())
-        self._count_lbl.setText(f"{len(groups)} groups")
+        self._count_lbl.setText(f"{len(groups):,} groups")
+        self._model.set_groups(groups)
 
-        self._table.setSortingEnabled(False)
-        self._table.setRowCount(len(groups))
-        for r_idx, g in enumerate(groups):
-            link_text = f"@{g.username}" if g.username else (g.invite_link or "Private")
-            vals = [
-                str(g.id or ""),
-                "Yes" if g.is_selected else "No",
-                g.title,
-                str(g.tg_group_id),
-                g.group_type,
-                str(g.member_count) if g.member_count > 0 else "—",
-                link_text,
-                "Yes" if g.can_send_messages else "Restricted",
-                g.category,
-                g.notes,
-            ]
-            for c_idx, val in enumerate(vals):
-                item = QTableWidgetItem(val)
-                if c_idx == 0 and g.id is not None:
-                    item.setData(Qt.ItemDataRole.UserRole, g.id)
-                self._table.setItem(r_idx, c_idx, item)
-        self._table.setSortingEnabled(True)
+    def _selected_group_ids(self) -> list[int]:
+        sel_model = self._table.selectionModel()
+        if sel_model is None:
+            return []
+        ids: list[int] = []
+        for idx in sel_model.selectedRows():
+            g = self._model.group_at(idx.row())
+            if g is not None and g.id is not None:
+                ids.append(g.id)
+        return ids
 
     def _selected_group_id(self) -> Optional[int]:
-        row = self._table.currentRow()
-        if row < 0:
-            return None
-        item = self._table.item(row, 0)
-        if item is None:
-            return None
-        val = item.data(Qt.ItemDataRole.UserRole)
-        return int(val) if val is not None else None
+        ids = self._selected_group_ids()
+        return ids[0] if ids else None
 
     def _on_sync_groups(self) -> None:
         acc_id = self._sync_account_combo.currentData()
@@ -338,7 +414,7 @@ class GroupsManagerView(QWidget):
             QMessageBox.information(
                 self,
                 "No Account",
-                "Connect an authorized Telegram account in Telegram Accounts first.",
+                "Connect an authorized Telegram account in Telegram Ulash first.",
             )
             return
 
@@ -365,17 +441,18 @@ class GroupsManagerView(QWidget):
         self._sync_btn.setText("Sync Group List")
         QMessageBox.warning(self, "Group Sync Error", str(exc))
 
-    def _on_toggle_selected(self) -> None:
-        gid = self._selected_group_id()
-        if gid is None:
-            QMessageBox.information(self, "No Selection", "Please select a group row.")
+    def _on_bulk_select(self, selected: bool) -> None:
+        ids = self._selected_group_ids()
+        if not ids:
+            QMessageBox.information(self, "No Selection", "Kamida bitta guruhni tanlang.")
             return
-        group = self._service.get_group(gid)
-        if group is not None:
-            new_state = not group.is_selected
-            self._service.set_group_selected(gid, new_state)
-            if new_state and group.can_send_messages and not group.permits_promotional:
-                self._service._groups.set_promotional_permission(gid, True)
+        self._service.set_groups_selected(ids, selected)
+        self.refresh()
+
+    def _on_toggle_double_click(self, index: QModelIndex) -> None:
+        g = self._model.group_at(index.row())
+        if g is not None and g.id is not None:
+            self._service.set_groups_selected([g.id], not g.is_selected)
             self.refresh()
 
     def _on_edit_metadata(self) -> None:

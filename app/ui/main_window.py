@@ -396,8 +396,10 @@ class MainWindow(QMainWindow):
     def _on_groups_synced(self) -> None:
         if self._groups_manager_view is not None:
             self._groups_manager_view.refresh()
-        if self._group_info_view is not None:
-            self._group_info_view.refresh()
+        if self._dashboard_view is not None:
+            self._dashboard_view.refresh()
+        if self._board_view is not None:
+            self._board_view.refresh()
 
     def _open_group_info(self, group_id: int) -> None:
         self._router.navigate("group_info")

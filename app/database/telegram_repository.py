@@ -282,6 +282,30 @@ class TelegramGroupRepository:
                 (1 if selected else 0, group_id),
             )
 
+    def set_many_selected(self, group_ids: list[int], selected: bool) -> None:
+        """Bulk-update selection and promotional permission in one transaction."""
+        if not group_ids:
+            return
+        val = 1 if selected else 0
+        with self._db.connection() as conn:
+            placeholders = ",".join("?" for _ in group_ids)
+            if selected:
+                conn.execute(
+                    f"""
+                    UPDATE telegram_groups
+                    SET is_selected = ?,
+                        permits_promotional = CASE WHEN can_send_messages = 1 THEN 1 ELSE permits_promotional END,
+                        updated_at = datetime('now')
+                    WHERE id IN ({placeholders})
+                    """,
+                    [val, *group_ids],
+                )
+            else:
+                conn.execute(
+                    f"UPDATE telegram_groups SET is_selected = ?, updated_at = datetime('now') WHERE id IN ({placeholders})",
+                    [val, *group_ids],
+                )
+
     def set_promotional_permission(self, group_id: int, permits: bool) -> None:
         with self._db.connection() as conn:
             conn.execute(

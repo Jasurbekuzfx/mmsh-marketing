@@ -91,15 +91,22 @@ class GroupInfoView(QWidget):
         prev_id = selected_group_id or self._selector.currentData()
         groups = self._service.list_groups()
 
+        self._selector.setUpdatesEnabled(False)
         self._selector.blockSignals(True)
         self._selector.clear()
-        for g in groups:
+        for g in groups[:500]:
             self._selector.addItem(f"{g.title} ({g.group_type})", g.id)
         if prev_id is not None:
             idx = self._selector.findData(prev_id)
             if idx >= 0:
                 self._selector.setCurrentIndex(idx)
+            else:
+                g_exact = self._service.get_group(int(prev_id))
+                if g_exact is not None:
+                    self._selector.insertItem(0, f"{g_exact.title} ({g_exact.group_type})", g_exact.id)
+                    self._selector.setCurrentIndex(0)
         self._selector.blockSignals(False)
+        self._selector.setUpdatesEnabled(True)
         self._on_group_changed()
 
     def _on_group_changed(self) -> None:
