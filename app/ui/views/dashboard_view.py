@@ -182,12 +182,23 @@ class DashboardView(QWidget):
         self._interval_spin.setSuffix(" daq")
         self._interval_spin.valueChanged.connect(self._save_interval)
 
+        self._repeat_spin = QSpinBox()
+        self._repeat_spin.setRange(0, 1440)
+        self._repeat_spin.setValue(max(0, self._config.repeat_cycle_minutes) if self._config else 0)
+        self._repeat_spin.setSpecialValueText("1 marta")
+        self._repeat_spin.setSuffix(" daq")
+        self._repeat_spin.setToolTip("Barcha guruhlarga yuborib bo'lgach, o'sha guruhlarga qayta tashlash oralig'i (0 = faqat 1 marta)")
+        self._repeat_spin.valueChanged.connect(self._save_repeat)
+
         ctrl_grid.addWidget(QLabel("Telegram Hisob:"), 0, 0)
         ctrl_grid.addWidget(self._acc_combo, 0, 1)
         ctrl_grid.addWidget(QLabel("Sizning raqamingiz:"), 0, 2)
-        ctrl_grid.addWidget(self._contact_input, 0, 3)
-        ctrl_grid.addWidget(QLabel("Guruh oralig'i:"), 0, 4)
-        ctrl_grid.addWidget(self._interval_spin, 0, 5)
+        ctrl_grid.addWidget(self._contact_input, 0, 3, 1, 3)
+
+        ctrl_grid.addWidget(QLabel("Guruh oralig'i:"), 1, 0)
+        ctrl_grid.addWidget(self._interval_spin, 1, 1)
+        ctrl_grid.addWidget(QLabel("Qayta tarqatish:"), 1, 2)
+        ctrl_grid.addWidget(self._repeat_spin, 1, 3)
         ctrl_lay.addLayout(ctrl_grid)
 
         btn_row = QHBoxLayout()
@@ -261,6 +272,11 @@ class DashboardView(QWidget):
     def _save_interval(self, val: int) -> None:
         if self._config is not None and val != self._config.group_interval_minutes:
             self._config.group_interval_minutes = int(val)
+            self._config.save()
+
+    def _save_repeat(self, val: int) -> None:
+        if self._config is not None and val != self._config.repeat_cycle_minutes:
+            self._config.repeat_cycle_minutes = int(val)
             self._config.save()
 
     def _on_start_distribution(self) -> None:
@@ -342,18 +358,55 @@ class DashboardView(QWidget):
         api_id = int(env_id) if env_id.isdigit() else None
         api_hash = os.environ.get("TELEGRAM_API_HASH", "").strip() or None
 
+        repeat_min = self._repeat_spin.value()
+        account_id = self._acc_combo.currentData()
+        url = self._config.mmsh_board_url
+
         def _run_dispatch() -> ExecutionResult:
-            res = self._campaigns.execute_campaign(
-                camp.id,
-                api_id=api_id,
-                api_hash=api_hash,
-                stop_event=self._stop_event,
-                delay_seconds=float(camp.interval_seconds),
-                on_progress=lambda i, t, msg: self._worker.progress.emit(i, t, msg) if self._worker else None,
-            )
-            if res.sent_count > 0:
-                self._board.mark_distributed(bids)
-            return res
+            current_camp = camp
+            current_bids = bids
+            last_res: Optional[ExecutionResult] = None
+
+            while True:
+                res = self._campaigns.execute_campaign(
+                    current_camp.id,
+                    api_id=api_id,
+                    api_hash=api_hash,
+                    stop_event=self._stop_event,
+                    delay_seconds=float(current_camp.interval_seconds),
+                    on_progress=lambda i, t, msg: self._worker.progress.emit(i, t, msg) if self._worker else None,
+                )
+                last_res = res
+                if res.sent_count > 0:
+                    self._board.mark_distributed(current_bids)
+
+                if repeat_min <= 0 or res.final_status in ("PAUSED", "STOPPED") or self._stop_event.is_set():
+                    break
+
+                if self._worker:
+                    self._worker.progress.emit(
+                        100,
+                        100,
+                        f"Sikl tugadi (yuborildi={res.sent_count}). {repeat_min} daqiqadan keyin qayta tarqatiladi...",
+                    )
+                if self._stop_event.wait(timeout=float(repeat_min * 60)):
+                    break
+
+                # Refresh loads from MMSH Board and create next cycle campaign
+                self._board.sync_loads(url)
+                next_loads = self._board.list_loads("NEW") or self._board.list_loads("ALL")
+                if not next_loads:
+                    break
+                current_bids = [c.board_cargo_id for c in next_loads]
+                current_camp = self._board.create_combined_campaign_for_loads(
+                    current_bids,
+                    account_id=account_id,
+                    template_id=default_tpl.id,
+                    contact_override=contact,
+                    interval_minutes=interval_min,
+                )
+
+            return last_res
 
         self._worker = _DashWorker(_run_dispatch, self)
         self._worker.progress.connect(self._on_progress)
@@ -425,6 +478,9 @@ class DashboardView(QWidget):
             self._interval_spin.blockSignals(True)
             self._interval_spin.setValue(max(1, self._config.group_interval_minutes))
             self._interval_spin.blockSignals(False)
+            self._repeat_spin.blockSignals(True)
+            self._repeat_spin.setValue(max(0, self._config.repeat_cycle_minutes))
+            self._repeat_spin.blockSignals(False)
 
         logs = self._service.load_recent_activity()
         self._logs_table.set_rows(
