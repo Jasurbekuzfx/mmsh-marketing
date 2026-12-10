@@ -527,7 +527,11 @@ class MMSHBoardView(QWidget):
 
         prev_acc = self._account_combo.currentData()
         self._account_combo.clear()
-        for a in self._tg.list_accounts():
+        accounts = sorted(
+            self._tg.list_accounts(),
+            key=lambda a: (0 if a.status == "connected" else 1, -(a.id or 0)),
+        )
+        for a in accounts:
             self._account_combo.addItem(f"{a.full_name or a.label} ({a.phone_masked})", a.id)
         if prev_acc is not None:
             idx = self._account_combo.findData(prev_acc)

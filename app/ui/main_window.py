@@ -463,4 +463,21 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._settings_service.save_window_size(self.width(), self.height())
+        for view in (
+            self._dashboard_view,
+            self._board_view,
+            self._campaigns_view,
+            self._scheduler_view,
+        ):
+            if view is None:
+                continue
+            stop_ev = getattr(view, "_stop_event", None)
+            if stop_ev is not None:
+                stop_ev.set()
+            timer = getattr(view, "_poll_timer", None)
+            if timer is not None:
+                timer.stop()
+            worker = getattr(view, "_worker", None)
+            if worker is not None and worker.isRunning():
+                worker.wait(1500)
         super().closeEvent(event)

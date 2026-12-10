@@ -296,7 +296,7 @@ class DashboardView(QWidget):
             self._board.sync_loads(url)
             loads = self._board.list_loads("NEW")
             if not loads:
-                loads = self._board.list_loads("ALL")
+                loads = [c for c in self._board.list_loads("ALL") if c.status != "SKIPPED"]
             return loads
 
         self._worker = _DashWorker(_prepare, self)
@@ -394,7 +394,9 @@ class DashboardView(QWidget):
 
                 # Refresh loads from MMSH Board and create next cycle campaign
                 self._board.sync_loads(url)
-                next_loads = self._board.list_loads("NEW") or self._board.list_loads("ALL")
+                next_loads = self._board.list_loads("NEW") or [
+                    c for c in self._board.list_loads("ALL") if c.status != "SKIPPED"
+                ]
                 if not next_loads:
                     break
                 current_bids = [c.board_cargo_id for c in next_loads]
@@ -466,7 +468,11 @@ class DashboardView(QWidget):
         if self._tg is not None:
             prev_acc = self._acc_combo.currentData()
             self._acc_combo.clear()
-            for a in self._tg.list_accounts():
+            accounts = sorted(
+                self._tg.list_accounts(),
+                key=lambda a: (0 if a.status == "connected" else 1, -(a.id or 0)),
+            )
+            for a in accounts:
                 self._acc_combo.addItem(f"{a.full_name or a.label} ({a.phone_masked})", a.id)
             if prev_acc is not None:
                 idx = self._acc_combo.findData(prev_acc)

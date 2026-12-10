@@ -165,6 +165,32 @@ class BoardSyncService:
         if included_group_ids is None:
             included_group_ids = [g.id for g in self.get_eligible_groups() if g.id is not None]
 
+        if template_id is None:
+            for t in self._templates.list_all():
+                if t.name == "MMSH Standart Yuk E'loni":
+                    template_id = t.id
+                    break
+            if template_id is None:
+                created_tpl = self._templates.create(
+                    MessageTemplate(
+                        id=None,
+                        name="MMSH Standart Yuk E'loni",
+                        description="Default freight announcement template",
+                        category="freight",
+                        body=(
+                            "🏢 **MMSH LOGISTIKA**\n"
+                            "━━━━━━━━━━━━━━━━━━━━\n"
+                            "🚛 YUK BOR: {origin} ➔ {destination}\n"
+                            "📦 Yuk: {cargo}\n"
+                            "⚖️ Og'irligi: {weight} | 🚚 Transport: {vehicle}\n"
+                            "💰 Narxi: {price}\n"
+                            "📅 Yuklash sanasi: {loading_date}\n"
+                            "📞 Aloqa: {contact}"
+                        ),
+                    )
+                )
+                template_id = created_tpl.id
+
         final_contact = contact_override.strip() or cargo.phone
 
         payload = {
@@ -224,6 +250,32 @@ class BoardSyncService:
 
         if included_group_ids is None:
             included_group_ids = [g.id for g in self.get_eligible_groups() if g.id is not None]
+
+        if template_id is None:
+            for t in self._templates.list_all():
+                if t.name == "MMSH Standart Yuk E'loni":
+                    template_id = t.id
+                    break
+            if template_id is None:
+                created_tpl = self._templates.create(
+                    MessageTemplate(
+                        id=None,
+                        name="MMSH Standart Yuk E'loni",
+                        description="Default freight announcement template",
+                        category="freight",
+                        body=(
+                            "🏢 **MMSH LOGISTIKA**\n"
+                            "━━━━━━━━━━━━━━━━━━━━\n"
+                            "🚛 YUK BOR: {origin} ➔ {destination}\n"
+                            "📦 Yuk: {cargo}\n"
+                            "⚖️ Og'irligi: {weight} | 🚚 Transport: {vehicle}\n"
+                            "💰 Narxi: {price}\n"
+                            "📅 Yuklash sanasi: {loading_date}\n"
+                            "📞 Aloqa: {contact}"
+                        ),
+                    )
+                )
+                template_id = created_tpl.id
 
         lines: list[str] = []
         for idx, c in enumerate(cargos, start=1):
