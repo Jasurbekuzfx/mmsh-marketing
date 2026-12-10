@@ -17,10 +17,13 @@ class DashboardSummary:
     total_accounts: int
     active_groups: int
     total_groups: int
+    selected_groups: int
     freight_records: int
     avg_freight_price: Optional[float]
     active_campaigns: int
     messages_sent_total: int
+    board_loads_total: int
+    board_loads_new: int
 
 
 class DashboardRepository:
@@ -44,8 +47,18 @@ class DashboardRepository:
                 """
                 SELECT
                     COUNT(*) AS total,
-                    SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active
+                    SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active,
+                    SUM(CASE WHEN is_selected = 1 AND can_send_messages = 1 AND permits_promotional = 1 THEN 1 ELSE 0 END) AS selected
                 FROM telegram_groups
+                """
+            ).fetchone()
+
+            board_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN status = 'NEW' THEN 1 ELSE 0 END) AS new_cnt
+                FROM board_synced_cargos
                 """
             ).fetchone()
 
@@ -79,6 +92,7 @@ class DashboardRepository:
             total_accounts=int(acc_row["total"] or 0),
             active_groups=int(grp_row["active"] or 0),
             total_groups=int(grp_row["total"] or 0),
+            selected_groups=int(grp_row["selected"] or 0),
             freight_records=int(rate_row["total"] or 0),
             avg_freight_price=(
                 round(float(rate_row["avg_price"]), 2)
@@ -87,6 +101,8 @@ class DashboardRepository:
             ),
             active_campaigns=int(camp_row["active"] or 0),
             messages_sent_total=int(sent_row["sent_total"] or 0),
+            board_loads_total=int(board_row["total"] or 0),
+            board_loads_new=int(board_row["new_cnt"] or 0),
         )
 
     def get_recent_freight_rates(self, limit: int = 8) -> list[FreightRate]:

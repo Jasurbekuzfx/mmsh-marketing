@@ -63,8 +63,25 @@ class BoardSyncService:
         ]
 
     def _ensure_combined_template(self) -> MessageTemplate:
+        new_body = (
+            "🏢 **MMSH LOGISTIKA**\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🚛 DOLZARB YUKLAR:\n\n"
+            "{cargo}\n\n"
+            "📞 Aloqa: {contact}"
+        )
         for t in self._templates.list_all():
             if t.name == self.COMBINED_TEMPLATE_NAME:
+                if "MMSH LOGISTIKA" not in t.body:
+                    return self._templates.update(
+                        MessageTemplate(
+                            id=t.id,
+                            name=t.name,
+                            description=t.description,
+                            category=t.category,
+                            body=new_body,
+                        )
+                    )
                 return t
         return self._templates.create(
             MessageTemplate(
@@ -72,7 +89,7 @@ class BoardSyncService:
                 name=self.COMBINED_TEMPLATE_NAME,
                 description="Auto-created template for combined MMSH Board loads",
                 category="freight",
-                body="🚛 MMSH LOGISTIC — DOLZARB YUKLAR:\n\n{cargo}\n\n📞 Aloqa: {contact}",
+                body=new_body,
             )
         )
 

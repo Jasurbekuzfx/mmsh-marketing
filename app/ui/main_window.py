@@ -290,8 +290,16 @@ class MainWindow(QMainWindow):
         )
 
     def _create_dashboard_view(self) -> QWidget:
-        view = DashboardView(self._dashboard_service)
+        view = DashboardView(
+            self._dashboard_service,
+            config=self._config,
+            board_service=self._board_service,
+            telegram_service=self._telegram_service,
+            template_service=self._template_service,
+            campaign_service=self._campaign_service,
+        )
         view.apply_theme(self._theme_manager.palette)
+        view.open_board_requested.connect(lambda: self._router.navigate("mmsh_board"))
         self._dashboard_view = view
         return view
 

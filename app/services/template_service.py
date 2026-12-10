@@ -129,20 +129,32 @@ class TemplateService:
         return self._repo.list_all(search_text=search_text)
 
     def ensure_default_template(self) -> MessageTemplate:
-        """Create a ready-to-use default freight template if none exist yet."""
+        """Create or upgrade the default freight template with MMSH LOGISTIKA header."""
+        new_body = (
+            "🏢 **MMSH LOGISTIKA**\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🚛 YUK BOR: {origin} ➔ {destination}\n"
+            "📦 Yuk: {cargo}\n"
+            "⚖️ Og'irligi: {weight} | 🚚 Transport: {vehicle}\n"
+            "💰 Narxi: {price}\n"
+            "📅 Yuklash sanasi: {loading_date}\n"
+            "📞 Aloqa: {contact}"
+        )
         existing = self._repo.list_all()
         if existing:
+            for t in existing:
+                if t.name == "MMSH Standart Yuk E'loni" and "MMSH LOGISTIKA" not in t.body:
+                    return self.update_template(
+                        t.id,
+                        name=t.name,
+                        description=t.description,
+                        category=t.category,
+                        body=new_body,
+                    )
             return existing[0]
         return self.create_template(
             name="MMSH Standart Yuk E'loni",
             description="Default freight announcement template",
             category="freight",
-            body=(
-                "🚛 YUK BOR: {origin} ➔ {destination}\n"
-                "📦 Yuk: {cargo}\n"
-                "⚖️ Og'irligi: {weight} | 🚚 Transport: {vehicle}\n"
-                "💰 Narxi: {price}\n"
-                "📅 Yuklash sanasi: {loading_date}\n"
-                "📞 Aloqa: {contact}"
-            ),
+            body=new_body,
         )
