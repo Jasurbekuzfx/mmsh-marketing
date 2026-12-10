@@ -16,6 +16,7 @@ from app.database.connection import DatabaseManager
 from app.services.settings_service import SettingsService
 from app.ui.main_window import MainWindow
 from app.ui.theme import ThemeManager
+from app.ui.views.login_dialog import LoginDialog
 
 
 def main() -> int:
@@ -42,6 +43,11 @@ def main() -> int:
 
     theme_manager = ThemeManager(initial_theme=config.theme)
     theme_manager.apply(app)
+
+    login_dlg = LoginDialog()
+    if login_dlg.exec() != LoginDialog.DialogCode.Accepted:
+        logger.info("Login cancelled by user; exiting %s", __app_name__)
+        return 0
 
     settings_service = SettingsService(config=config, db=db)
     window = MainWindow(
