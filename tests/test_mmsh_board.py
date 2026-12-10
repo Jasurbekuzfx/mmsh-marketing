@@ -103,8 +103,8 @@ def test_board_sync_and_campaign_creation(tmp_path: Path) -> None:
     assert "[MM-1001] Tashkent -> Almaty" == camp.name
 
     preview = camp_service.preview_campaign(camp.id)
-    assert "Tashkent -> Almaty" in preview.rendered_message
-    assert "+998901234567" in preview.rendered_message
+    assert "🇺🇿 Tashkent -> 🇰🇿 Almaty" in preview.rendered_message
+    assert "+998 90 123 45 67" in preview.rendered_message
     assert len(preview.eligible_groups) == 1
 
     gateway.send_group_message.return_value = 888
@@ -200,8 +200,11 @@ def test_combine_multiple_loads_and_contact_override(tmp_path: Path) -> None:
         contact_override="+998909998877",
     )
     preview = camp_service.preview_campaign(combined.id)
-    assert "MM-2001" in preview.rendered_message
-    assert "MM-2002" in preview.rendered_message
-    assert "+998909998877" in preview.rendered_message
+    assert "🏢 **MMSH LOGISTIKA**" in preview.rendered_message
+    assert "1️⃣ 🇺🇿 Tashkent ➜ 🇰🇿 Almaty" in preview.rendered_message
+    assert "2️⃣ 🇺🇿 Samarkand ➜ 🇷🇺 Moscow" in preview.rendered_message
+    assert "📅 12.12.2026" in preview.rendered_message
+    assert preview.rendered_message.count("📞 +998 90 999 88 77") == 2
+    assert "Надёжная логистика — выгодные направления!" in preview.rendered_message
     assert "+998900000001" not in preview.rendered_message
     assert "+998900000002" not in preview.rendered_message

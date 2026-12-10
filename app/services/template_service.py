@@ -129,21 +129,24 @@ class TemplateService:
         return self._repo.list_all(search_text=search_text)
 
     def ensure_default_template(self) -> MessageTemplate:
-        """Create or upgrade the default freight template with MMSH LOGISTIKA header."""
+        """Create or upgrade the default freight template with MMSH LOGISTIKA header & footer."""
         new_body = (
             "🏢 **MMSH LOGISTIKA**\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "🚛 YUK BOR: {origin} ➔ {destination}\n"
-            "📦 Yuk: {cargo}\n"
-            "⚖️ Og'irligi: {weight} | 🚚 Transport: {vehicle}\n"
-            "💰 Narxi: {price}\n"
-            "📅 Yuklash sanasi: {loading_date}\n"
-            "📞 Aloqa: {contact}"
+            "🚛 **DOLZARB YUK**\n\n"
+            "1️⃣ {origin} ➜ {destination}\n"
+            "📦 {cargo}\n"
+            "⚖️ {weight} | 🚛 {vehicle}\n"
+            "💰 {price} | 📅 {loading_date}\n"
+            "📞 {contact}\n\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🏢 **MMSH LOGISTIKA**\n"
+            "🚛 Надёжная логистика — выгодные направления!"
         )
         existing = self._repo.list_all()
         if existing:
             for t in existing:
-                if t.name == "MMSH Standart Yuk E'loni" and "MMSH LOGISTIKA" not in t.body:
+                if t.name == "MMSH Standart Yuk E'loni" and t.body != new_body:
                     return self.update_template(
                         t.id,
                         name=t.name,
