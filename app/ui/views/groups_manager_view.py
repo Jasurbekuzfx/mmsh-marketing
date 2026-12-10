@@ -60,11 +60,13 @@ class _SyncGroupsThread(QThread):
 
 
 class GroupsTableModel(QAbstractTableModel):
-    """Virtualized table model so 5,000+ Telegram groups render with zero UI lag."""
+    """Virtualized table model with clickable checkboxes for 5,000+ groups."""
+
+    check_toggled = Signal(int, bool)
 
     HEADERS = (
         "ID",
-        "Selected",
+        "Tanlash",
         "Group Name",
         "Group ID",
         "Type",
@@ -95,6 +97,12 @@ class GroupsTableModel(QAbstractTableModel):
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # type: ignore[override]
         return 0 if parent.isValid() else len(self.HEADERS)
 
+    def flags(self, index: QModelIndex) -> Qt.ItemFlag:  # type: ignore[override]
+        base = super().flags(index)
+        if index.isValid() and index.column() == 1:
+            return base | Qt.ItemFlag.ItemIsUserCheckable
+        return base
+
     def headerData(  # type: ignore[override]
         self,
         section: int,
@@ -114,13 +122,16 @@ class GroupsTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.UserRole:
             return g.id
 
+        if col == 1 and role == Qt.ItemDataRole.CheckStateRole:
+            return Qt.CheckState.Checked if g.is_selected else Qt.CheckState.Unchecked
+
         if role != Qt.ItemDataRole.DisplayRole:
             return None
 
         if col == 0:
             return str(g.id or "")
         if col == 1:
-            return "Yes" if g.is_selected else "No"
+            return "Ha" if g.is_selected else "Yo'q"
         if col == 2:
             return g.title
         if col == 3:
@@ -138,6 +149,23 @@ class GroupsTableModel(QAbstractTableModel):
         if col == 9:
             return g.notes
         return None
+
+    def setData(  # type: ignore[override]
+        self,
+        index: QModelIndex,
+        value: Any,
+        role: int = Qt.ItemDataRole.EditRole,
+    ) -> bool:
+        if not index.isValid() or index.column() != 1 or role != Qt.ItemDataRole.CheckStateRole:
+            return False
+        g = self._groups[index.row()]
+        if g.id is None:
+            return False
+        checked = Qt.CheckState(value) == Qt.CheckState.Checked
+        g.is_selected = checked
+        self.dataChanged.emit(index, index, [Qt.ItemDataRole.CheckStateRole, Qt.ItemDataRole.DisplayRole])
+        self.check_toggled.emit(g.id, checked)
+        return True
 
 
 class _EditGroupMetadataDialog(QDialog):
@@ -298,6 +326,10 @@ class GroupsManagerView(QWidget):
         self._select_btn.setObjectName("PrimaryButton")
         self._select_btn.clicked.connect(lambda: self._on_bulk_select(True))
 
+        self._select_all_btn = QPushButton("Hammasini belgilash")
+        self._select_all_btn.setObjectName("SecondaryButton")
+        self._select_all_btn.clicked.connect(self._on_select_all_visible)
+
         self._deselect_btn = QPushButton("Bekor qilish (Deselect)")
         self._deselect_btn.setObjectName("SecondaryButton")
         self._deselect_btn.clicked.connect(lambda: self._on_bulk_select(False))
@@ -310,12 +342,19 @@ class GroupsManagerView(QWidget):
         self._details_btn.setObjectName("SecondaryButton")
         self._details_btn.clicked.connect(self._on_view_details)
 
-        for b in (self._select_btn, self._deselect_btn, self._edit_meta_btn, self._details_btn):
+        for b in (
+            self._select_btn,
+            self._select_all_btn,
+            self._deselect_btn,
+            self._edit_meta_btn,
+            self._details_btn,
+        ):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             actions.addWidget(b)
         t_layout.addLayout(actions)
 
         self._model = GroupsTableModel(self)
+        self._model.check_toggled.connect(self._on_checkbox_toggled)
         self._table = QTableView()
         self._table.setModel(self._model)
         self._table.setAlternatingRowColors(True)
@@ -440,6 +479,20 @@ class GroupsManagerView(QWidget):
         self._sync_btn.setEnabled(True)
         self._sync_btn.setText("Sync Group List")
         QMessageBox.warning(self, "Group Sync Error", str(exc))
+
+    def _on_checkbox_toggled(self, group_id: int, checked: bool) -> None:
+        self._service.set_groups_selected([group_id], checked)
+
+    def _on_select_all_visible(self) -> None:
+        ids = [
+            g.id
+            for row in range(self._model.rowCount())
+            if (g := self._model.group_at(row)) is not None and g.id is not None
+        ]
+        if not ids:
+            return
+        self._service.set_groups_selected(ids, True)
+        self.refresh()
 
     def _on_bulk_select(self, selected: bool) -> None:
         ids = self._selected_group_ids()
