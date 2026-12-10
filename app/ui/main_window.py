@@ -19,6 +19,7 @@ from app import __app_name__, __version__
 from app.core.config import AppConfig
 from app.database.connection import DatabaseManager
 from app.services.analytics_service import AnalyticsService
+from app.services.board_sync_service import BoardSyncService
 from app.services.campaign_service import CampaignService
 from app.services.dashboard_service import DashboardService
 from app.services.freight_service import FreightPriceService
@@ -35,6 +36,7 @@ from app.ui.views.dashboard_view import DashboardView
 from app.ui.views.freight_price_analyzer_view import FreightPriceAnalyzerView
 from app.ui.views.group_info_view import GroupInfoView
 from app.ui.views.groups_manager_view import GroupsManagerView
+from app.ui.views.mmsh_board_view import MMSHBoardView
 from app.ui.views.scheduler_view import SchedulerView
 from app.ui.views.sending_history_view import SendingHistoryView
 from app.ui.views.settings_view import SettingsView
@@ -65,6 +67,7 @@ class MainWindow(QMainWindow):
         self._campaign_service = CampaignService(db, config.sessions_dir)
         self._scheduler_service = SchedulerService(db, self._campaign_service)
         self._analytics_service = AnalyticsService(db)
+        self._board_service = BoardSyncService(db, self._campaign_service)
         self._dashboard_view: DashboardView | None = None
         self._price_analyzer_view: FreightPriceAnalyzerView | None = None
         self._telegram_accounts_view: TelegramAccountsView | None = None
@@ -76,6 +79,7 @@ class MainWindow(QMainWindow):
         self._scheduler_view: SchedulerView | None = None
         self._analytics_view: AnalyticsView | None = None
         self._settings_view: SettingsView | None = None
+        self._board_view: MMSHBoardView | None = None
 
         self.setWindowTitle(__app_name__)
         self.resize(config.window_width, config.window_height)
@@ -103,6 +107,7 @@ class MainWindow(QMainWindow):
             NavItem("groups_manager", "Groups Manager", "☰"),
             NavItem("group_info", "Group Information", "ⓘ"),
             NavItem("price_analyzer", "Freight Price Analyzer", "⇅"),
+            NavItem("mmsh_board", "MMSH Board Sync", "⇄"),
             NavItem("campaigns", "Advertising Campaigns", "▸"),
             NavItem("templates", "Message Templates", "▤"),
             NavItem("scheduler", "Scheduler", "◷"),
@@ -218,6 +223,15 @@ class MainWindow(QMainWindow):
                 icon_text="⇅",
                 subtitle="Analyze routes, vehicle types, cargo rates, and Excel exports",
                 factory=self._create_price_analyzer_view,
+            )
+        )
+        self._router.register(
+            ModuleDescriptor(
+                key="mmsh_board",
+                title="MMSH Board Sync",
+                icon_text="⇄",
+                subtitle="Pull active loads from MMSH Board and distribute via Telegram",
+                factory=self._create_board_view,
             )
         )
         self._router.register(
@@ -345,6 +359,18 @@ class MainWindow(QMainWindow):
         self._settings_view = view
         return view
 
+    def _create_board_view(self) -> QWidget:
+        view = MMSHBoardView(
+            self._config,
+            self._board_service,
+            self._telegram_service,
+            self._template_service,
+            self._campaign_service,
+        )
+        view.campaign_created.connect(lambda _cid: self._campaigns_view.refresh() if self._campaigns_view else None)
+        self._board_view = view
+        return view
+
     def _on_database_restored(self) -> None:
         self._db.initialize()
         if self._dashboard_view is not None:
@@ -395,6 +421,8 @@ class MainWindow(QMainWindow):
             self._analytics_view.refresh()
         elif descriptor.key == "settings" and self._settings_view is not None:
             self._settings_view.refresh()
+        elif descriptor.key == "mmsh_board" and self._board_view is not None:
+            self._board_view.refresh()
 
     def _toggle_theme(self) -> None:
         app = QApplication.instance()

@@ -292,6 +292,32 @@ class DatabaseManager:
         # Recover any stale running flags from an unexpected shutdown
         conn.execute("UPDATE campaign_schedules SET is_running = 0 WHERE is_running = 1;")
 
+    def _migrate_board_tables(self, conn: sqlite3.Connection) -> None:
+        """Create board_synced_cargos table for MMSH Board integration."""
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS board_synced_cargos (
+                board_cargo_id TEXT PRIMARY KEY,
+                code TEXT NOT NULL,
+                origin TEXT NOT NULL,
+                destination TEXT NOT NULL,
+                cargo_type TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                truck_type TEXT NOT NULL,
+                weight TEXT NOT NULL DEFAULT '',
+                volume TEXT NOT NULL DEFAULT '',
+                price TEXT NOT NULL DEFAULT '',
+                loading_date TEXT NOT NULL DEFAULT '',
+                phone TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'NEW',
+                campaign_id INTEGER,
+                fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
+                FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE SET NULL
+            );
+            """
+        )
+
     def initialize(self) -> None:
         """Create tables and indexes if they do not exist, apply migrations, and record startup."""
         try:
@@ -301,6 +327,7 @@ class DatabaseManager:
                 self._migrate_telegram_tables(conn)
                 self._migrate_campaign_tables(conn)
                 self._migrate_scheduler_tables(conn)
+                self._migrate_board_tables(conn)
                 conn.execute(
                     """
                     INSERT INTO activity_logs (module, level, message)
