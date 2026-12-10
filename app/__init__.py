@@ -1,5 +1,5 @@
-"""Freight Intelligence Pro application package."""
+"""MMSH Freight Intelligence Pro application package."""
 
-__app_name__ = "Freight Intelligence Pro"
+__app_name__ = "MMSH FREIGHT INTELLIGENCE PRO"
 __version__ = "0.1.0"
-__organization__ = "FreightIntelligence"
+__organization__ = "MMSH"

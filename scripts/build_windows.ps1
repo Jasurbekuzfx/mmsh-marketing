@@ -1,7 +1,7 @@
-# Windows Build & Installer Script for FREIGHT INTELLIGENCE PRO
+# Windows Build & Installer Script for MMSH FREIGHT INTELLIGENCE PRO
 param(
     [string]$Version = "0.1.0",
-    [string]$Publisher = "Freight Intelligence",
+    [string]$Publisher = "MMSH",
     [switch]$OneFile
 )
 

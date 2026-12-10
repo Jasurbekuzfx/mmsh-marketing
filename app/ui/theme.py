@@ -3,9 +3,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QColor, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication
+
+from app.core.config import get_bundle_dir
+
+
+def load_mmsh_logo_pixmap(width: int, height: int) -> QPixmap:
+    """Load the original MMSH logo PNG preserving aspect ratio and quality."""
+    logo_path = get_bundle_dir() / "assets" / "icons" / "mmsh_logo.png"
+    if not logo_path.exists():
+        return QPixmap()
+    pix = QPixmap(str(logo_path))
+    if pix.isNull():
+        return pix
+    return pix.scaled(
+        width,
+        height,
+        Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
 
 
 @dataclass(frozen=True, slots=True)

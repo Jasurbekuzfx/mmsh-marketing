@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from app.integrations.telegram_gateway import TwoFactorRequiredError
 from app.services.telegram_service import TelegramService
+from app.ui.theme import load_mmsh_logo_pixmap
 
 
 class _WorkerThread(QThread):
@@ -100,9 +101,28 @@ class TelegramAccountsView(QWidget):
         auth_layout.setContentsMargins(18, 16, 18, 16)
         auth_layout.setSpacing(12)
 
-        auth_title = QLabel("Connect Authorized Telegram Account")
+        auth_header = QHBoxLayout()
+        auth_header.setSpacing(12)
+        login_logo = QLabel()
+        login_logo.setFixedSize(56, 56)
+        login_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        login_logo.setStyleSheet(
+            "background-color: #000000; border: 1px solid #7C3AED; border-radius: 10px; padding: 2px;"
+        )
+        login_pix = load_mmsh_logo_pixmap(50, 50)
+        if not login_pix.isNull():
+            login_logo.setPixmap(login_pix)
+        auth_header.addWidget(login_logo)
+
+        auth_title_col = QVBoxLayout()
+        auth_title = QLabel("MMSH Telegram Account Login")
         auth_title.setObjectName("SectionTitle")
-        auth_layout.addWidget(auth_title)
+        auth_sub = QLabel("Official Telethon MTProto authentication with encrypted session storage")
+        auth_sub.setObjectName("MutedLabel")
+        auth_title_col.addWidget(auth_title)
+        auth_title_col.addWidget(auth_sub)
+        auth_header.addLayout(auth_title_col, 1)
+        auth_layout.addLayout(auth_header)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)

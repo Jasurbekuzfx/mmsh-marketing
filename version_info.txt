@@ -1,5 +1,5 @@
 # UTF-8
-# Windows Version Information for FreightIntelligencePro.exe
+# Windows Version Information for MMSH_Freight_Intelligence_Pro.exe
 VSVersionInfo(
   ffi=FixedFileInfo(
     filevers=(0, 1, 0, 0),
@@ -17,13 +17,13 @@ VSVersionInfo(
         StringTable(
           u'040904B0',
           [
-            StringStruct(u'CompanyName', u'Freight Intelligence'),
-            StringStruct(u'FileDescription', u'FREIGHT INTELLIGENCE PRO Desktop Application'),
+            StringStruct(u'CompanyName', u'MMSH'),
+            StringStruct(u'FileDescription', u'MMSH FREIGHT INTELLIGENCE PRO Desktop Application'),
             StringStruct(u'FileVersion', u'0.1.0.0'),
-            StringStruct(u'InternalName', u'FreightIntelligencePro'),
-            StringStruct(u'LegalCopyright', u'Copyright (c) 2026 Freight Intelligence'),
-            StringStruct(u'OriginalFilename', u'FreightIntelligencePro.exe'),
-            StringStruct(u'ProductName', u'FREIGHT INTELLIGENCE PRO'),
+            StringStruct(u'InternalName', u'MMSH_Freight_Intelligence_Pro'),
+            StringStruct(u'LegalCopyright', u'Copyright (c) 2019-2026 MMSH'),
+            StringStruct(u'OriginalFilename', u'MMSH_Freight_Intelligence_Pro.exe'),
+            StringStruct(u'ProductName', u'MMSH FREIGHT INTELLIGENCE PRO'),
             StringStruct(u'ProductVersion', u'0.1.0.0')
           ]
         )

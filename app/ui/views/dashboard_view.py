@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.dashboard_service import DashboardService
-from app.ui.theme import ThemePalette
+from app.ui.theme import ThemePalette, load_mmsh_logo_pixmap
 from app.ui.widgets.chart_widget import FreightTrendChart
 from app.ui.widgets.data_table import DataTableWidget
 from app.ui.widgets.stat_card import StatCard
@@ -47,9 +47,22 @@ class DashboardView(QWidget):
 
         # Header bar inside dashboard
         header_row = QHBoxLayout()
+        header_row.setSpacing(12)
+
+        dash_logo = QLabel()
+        dash_logo.setFixedSize(56, 56)
+        dash_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        dash_logo.setStyleSheet(
+            "background-color: #000000; border: 1px solid #7C3AED; border-radius: 10px; padding: 2px;"
+        )
+        dash_pix = load_mmsh_logo_pixmap(50, 50)
+        if not dash_pix.isNull():
+            dash_logo.setPixmap(dash_pix)
+        header_row.addWidget(dash_logo)
+
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
-        title = QLabel("Logistics Intelligence Overview")
+        title = QLabel("MMSH FREIGHT INTELLIGENCE PRO — Dashboard")
         title.setObjectName("PageTitle")
         subtitle = QLabel("Live operational metrics, freight rate trends, and local SQLite diagnostics")
         subtitle.setObjectName("PageSubtitle")

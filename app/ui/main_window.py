@@ -28,6 +28,7 @@ from app.services.telegram_service import TelegramService
 from app.services.template_service import TemplateService
 from app.ui.router import ModuleDescriptor, ModuleRouter
 from app.ui.theme import ThemeManager, ThemePalette
+from app.ui.views.about_dialog import AboutDialog
 from app.ui.views.analytics_view import AnalyticsView
 from app.ui.views.campaigns_view import CampaignsView
 from app.ui.views.dashboard_view import DashboardView
@@ -76,7 +77,7 @@ class MainWindow(QMainWindow):
         self._analytics_view: AnalyticsView | None = None
         self._settings_view: SettingsView | None = None
 
-        self.setWindowTitle(f"{__app_name__} v{__version__}")
+        self.setWindowTitle(__app_name__)
         self.resize(config.window_width, config.window_height)
         self.setMinimumSize(1024, 680)
 
@@ -152,6 +153,12 @@ class MainWindow(QMainWindow):
         self._theme_btn.clicked.connect(self._toggle_theme)
         self._sync_theme_button()
         header_layout.addWidget(self._theme_btn)
+
+        about_btn = QPushButton("About")
+        about_btn.setObjectName("SecondaryButton")
+        about_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        about_btn.clicked.connect(self._show_about)
+        header_layout.addWidget(about_btn)
 
         workspace_layout.addWidget(header)
 
@@ -408,6 +415,9 @@ class MainWindow(QMainWindow):
         self._theme_btn.setText(
             "☀  Light Theme" if self._theme_manager.is_dark else "☾  Dark Navy"
         )
+
+    def _show_about(self) -> None:
+        AboutDialog(self).exec()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._settings_service.save_window_size(self.width(), self.height())

@@ -50,7 +50,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="FreightIntelligencePro",
+    name="MMSH_Freight_Intelligence_Pro",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -72,5 +72,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="FreightIntelligencePro",
+    name="MMSH_Freight_Intelligence_Pro",
 )

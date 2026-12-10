@@ -49,7 +49,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="FreightIntelligencePro_Portable",
+    name="MMSH_Freight_Intelligence_Pro_Portable",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

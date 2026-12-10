@@ -6,15 +6,15 @@
 #endif
 
 #ifndef MyAppPublisher
-  #define MyAppPublisher "Freight Intelligence"
+  #define MyAppPublisher "MMSH"
 #endif
 
 #ifndef MyAppURL
-  #define MyAppURL "https://example.com/freight-intelligence-pro"
+  #define MyAppURL "https://example.com/mmsh-freight-intelligence-pro"
 #endif
 
-#define MyAppName "FREIGHT INTELLIGENCE PRO"
-#define MyAppExeName "FreightIntelligencePro.exe"
+#define MyAppName "MMSH FREIGHT INTELLIGENCE PRO"
+#define MyAppExeName "MMSH_Freight_Intelligence_Pro.exe"
 
 [Setup]
 AppId={{8E4A1B32-7C9D-4F2A-9D5E-1A2B3C4D5E6F}
@@ -25,7 +25,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-DefaultDirName={autopf}\FreightIntelligencePro
+DefaultDirName={autopf}\MMSH_Freight_Intelligence_Pro
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=no
 DisableDirPage=no
@@ -36,9 +36,10 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\assets\icons\freight_intelligence.ico
+WizardSmallImageFile=..\assets\icons\mmsh_wizard_small.bmp
 UninstallDisplayIcon={app}\{#MyAppExeName}
 OutputDir=..\Installer
-OutputBaseFilename=FreightIntelligencePro_Setup
+OutputBaseFilename=MMSH_Freight_Intelligence_Pro_Setup
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 
@@ -50,7 +51,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; One-folder PyInstaller output
-Source: "..\dist\FreightIntelligencePro\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\MMSH_Freight_Intelligence_Pro\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\icons\freight_intelligence.ico"

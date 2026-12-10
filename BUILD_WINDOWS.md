@@ -27,7 +27,7 @@ pip install -r requirements.txt
 # Run automated test suite before packaging
 python -m pytest -v
 
-# Build one-folder distribution (dist\FreightIntelligencePro\FreightIntelligencePro.exe)
+# Build one-folder distribution (dist\MMSH_Freight_Intelligence_Pro\MMSH_Freight_Intelligence_Pro.exe)
 pyinstaller --clean --noconfirm FreightIntelligencePro.spec
 ```
 
@@ -46,11 +46,11 @@ After `dist\FreightIntelligencePro\` is built:
 ```powershell
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
   /DMyAppVersion=0.1.0 `
-  /DMyAppPublisher="Freight Intelligence" `
+  /DMyAppPublisher="MMSH" `
   installer\FreightIntelligencePro.iss
 ```
 
-Output installer: `Installer\FreightIntelligencePro_Setup.exe`.
+Output installer: `Installer\MMSH_Freight_Intelligence_Pro_Setup.exe`.
 
 ## Windows 10 / 11 Smoke Test Checklist
 

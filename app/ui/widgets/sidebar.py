@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.ui.theme import load_mmsh_logo_pixmap
+
 
 @dataclass(frozen=True, slots=True)
 class NavItem:
@@ -69,13 +71,17 @@ class SidebarWidget(QWidget):
         brand_row.setContentsMargins(4, 2, 4, 6)
         brand_row.setSpacing(10)
 
-        self._logo_badge = QLabel("FI")
+        self._logo_badge = QLabel()
         self._logo_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._logo_badge.setFixedSize(36, 36)
+        self._logo_badge.setFixedSize(42, 42)
         self._logo_badge.setStyleSheet(
-            "background-color: #7C3AED; color: #FFFFFF; border-radius: 9px; "
-            "font-weight: 800; font-size: 14px;"
+            "background-color: #000000; border: 1px solid #7C3AED; border-radius: 9px; padding: 2px;"
         )
+        logo_pix = load_mmsh_logo_pixmap(38, 38)
+        if not logo_pix.isNull():
+            self._logo_badge.setPixmap(logo_pix)
+        else:
+            self._logo_badge.setText("MMSH")
         brand_row.addWidget(self._logo_badge)
 
         self._brand_text_wrap = QWidget()
@@ -83,7 +89,7 @@ class SidebarWidget(QWidget):
         brand_text_layout.setContentsMargins(0, 0, 0, 0)
         brand_text_layout.setSpacing(0)
 
-        brand_title = QLabel("FREIGHT")
+        brand_title = QLabel("MMSH FREIGHT")
         brand_title.setObjectName("BrandTitle")
         brand_sub = QLabel("INTELLIGENCE PRO")
         brand_sub.setObjectName("BrandSubtitle")

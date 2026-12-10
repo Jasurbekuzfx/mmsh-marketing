@@ -3,6 +3,8 @@ name: Build Windows Installer
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -28,13 +30,26 @@ jobs:
       - name: Build PyInstaller one-folder distribution
         run: pyinstaller --clean --noconfirm FreightIntelligencePro.spec
 
+      - name: Verify Windows EXE exists and smoke-test startup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist\MMSH_Freight_Intelligence_Pro\MMSH_Freight_Intelligence_Pro.exe")) {
+            throw "Missing dist\MMSH_Freight_Intelligence_Pro\MMSH_Freight_Intelligence_Pro.exe"
+          }
+          $proc = Start-Process -FilePath "dist\MMSH_Freight_Intelligence_Pro\MMSH_Freight_Intelligence_Pro.exe" -PassThru
+          Start-Sleep -Seconds 5
+          if ($proc.HasExited) {
+            throw "MMSH_Freight_Intelligence_Pro.exe exited prematurely with code $($proc.ExitCode)"
+          }
+          Stop-Process -Id $proc.Id -Force
+
       - name: Build Inno Setup installer
-        run: iscc /DMyAppVersion=0.1.0 "/DMyAppPublisher=Freight Intelligence" installer\FreightIntelligencePro.iss
+        run: iscc /DMyAppVersion=0.1.0 /DMyAppPublisher=MMSH installer\FreightIntelligencePro.iss
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: FreightIntelligencePro-Windows
+          name: MMSH-Freight-Intelligence-Pro-Windows
           path: |
-            dist/FreightIntelligencePro/
-            Installer/FreightIntelligencePro_Setup.exe
+            dist/MMSH_Freight_Intelligence_Pro/
+            Installer/MMSH_Freight_Intelligence_Pro_Setup.exe
