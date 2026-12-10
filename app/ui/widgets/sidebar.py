@@ -25,6 +25,7 @@ class NavItem:
     key: str
     title: str
     icon_text: str
+    advanced: bool = False
 
 
 class SidebarWidget(QWidget):
@@ -47,6 +48,7 @@ class SidebarWidget(QWidget):
         self._items = list(items)
         self._buttons: dict[str, QPushButton] = {}
         self._collapsed = collapsed
+        self._show_advanced = False
         self._active_key: str = ""
 
         initial_width = self.COLLAPSED_WIDTH if collapsed else self.EXPANDED_WIDTH
@@ -128,6 +130,13 @@ class SidebarWidget(QWidget):
         scroll.setWidget(nav_container)
         root.addWidget(scroll, 1)
 
+        # Toggle advanced modules visibility
+        self._more_btn = QPushButton()
+        self._more_btn.setObjectName("SecondaryButton")
+        self._more_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._more_btn.clicked.connect(self._toggle_advanced)
+        root.addWidget(self._more_btn)
+
         # Collapse toggle button
         self._collapse_btn = QPushButton()
         self._collapse_btn.setObjectName("SecondaryButton")
@@ -135,6 +144,10 @@ class SidebarWidget(QWidget):
         self._collapse_btn.clicked.connect(self.toggle_collapse)
         root.addWidget(self._collapse_btn)
 
+        self._sync_labels()
+
+    def _toggle_advanced(self) -> None:
+        self._show_advanced = not self._show_advanced
         self._sync_labels()
 
     def set_active_route(self, key: str) -> None:
@@ -162,10 +175,18 @@ class SidebarWidget(QWidget):
         self._brand_text_wrap.setVisible(not self._collapsed)
         for item in self._items:
             btn = self._buttons[item.key]
+            btn.setVisible(self._show_advanced or not item.advanced)
             if self._collapsed:
                 btn.setText(item.icon_text)
                 btn.setStyleSheet("text-align: center; padding: 10px 0px;")
             else:
                 btn.setText(f"  {item.icon_text}   {item.title}")
                 btn.setStyleSheet("")
-        self._collapse_btn.setText("»" if self._collapsed else "«  Collapse Sidebar")
+        if self._collapsed:
+            self._more_btn.setText("⋯")
+            self._collapse_btn.setText("»")
+        else:
+            self._more_btn.setText(
+                "▴  Sodda rejim" if self._show_advanced else "⋯  Barcha bo'limlar"
+            )
+            self._collapse_btn.setText("«  Yig'ish")

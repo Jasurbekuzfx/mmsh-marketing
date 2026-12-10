@@ -103,17 +103,17 @@ class MainWindow(QMainWindow):
 
         nav_items = [
             NavItem("dashboard", "Dashboard", "◈"),
-            NavItem("telegram_accounts", "Telegram Accounts", "⌘"),
-            NavItem("groups_manager", "Groups Manager", "☰"),
-            NavItem("group_info", "Group Information", "ⓘ"),
-            NavItem("price_analyzer", "Freight Price Analyzer", "⇅"),
-            NavItem("mmsh_board", "MMSH Board Sync", "⇄"),
-            NavItem("campaigns", "Advertising Campaigns", "▸"),
-            NavItem("templates", "Message Templates", "▤"),
-            NavItem("scheduler", "Scheduler", "◷"),
-            NavItem("history", "Sending History", "↺"),
-            NavItem("analytics", "Analytics && Reports", "▥"),
-            NavItem("settings", "Security && Settings", "⚙"),
+            NavItem("mmsh_board", "MMSH Board (Yuklar)", "⇄"),
+            NavItem("telegram_accounts", "Telegram Ulash", "⌘"),
+            NavItem("groups_manager", "Guruhlar", "☰"),
+            NavItem("settings", "Sozlamalar", "⚙"),
+            NavItem("group_info", "Group Information", "ⓘ", advanced=True),
+            NavItem("price_analyzer", "Freight Price Analyzer", "⇅", advanced=True),
+            NavItem("campaigns", "Advertising Campaigns", "▸", advanced=True),
+            NavItem("templates", "Message Templates", "▤", advanced=True),
+            NavItem("scheduler", "Scheduler", "◷", advanced=True),
+            NavItem("history", "Sending History", "↺", advanced=True),
+            NavItem("analytics", "Analytics && Reports", "▥", advanced=True),
         ]
 
         self._sidebar = SidebarWidget(
