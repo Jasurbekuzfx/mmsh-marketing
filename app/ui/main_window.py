@@ -112,8 +112,8 @@ class MainWindow(QMainWindow):
             NavItem("templates", "Message Templates", "▤"),
             NavItem("scheduler", "Scheduler", "◷"),
             NavItem("history", "Sending History", "↺"),
-            NavItem("analytics", "Analytics & Reports", "▥"),
-            NavItem("settings", "Security & Settings", "⚙"),
+            NavItem("analytics", "Analytics && Reports", "▥"),
+            NavItem("settings", "Security && Settings", "⚙"),
         ]
 
         self._sidebar = SidebarWidget(

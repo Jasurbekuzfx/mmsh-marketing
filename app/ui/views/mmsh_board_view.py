@@ -242,7 +242,7 @@ class MMSHBoardView(QWidget):
 
         note = QLabel(
             "Eslatma: Tarqatish uchun Groups Manager bo'limida kamida 1 ta guruhni belgilab qo'ying. "
-            "Bir nechta yukni belgilab 'Combine & Distribute Selected' bossangiz, barchasi bitta reklama xabariga birlashtirilib siz kiritgan raqam bilan yuboriladi."
+            "Bir nechta yukni belgilab 'Tanlangan yuklarni birlashtirib tarqatish' bossangiz, barchasi bitta reklama xabariga birlashtirilib siz kiritgan raqam bilan yuboriladi."
         )
         note.setObjectName("MutedLabel")
         note.setWordWrap(True)
