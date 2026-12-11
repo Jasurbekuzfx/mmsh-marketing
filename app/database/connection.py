@@ -318,12 +318,22 @@ class DatabaseManager:
                 phone TEXT NOT NULL DEFAULT '',
                 notes TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'NEW',
+                is_selected INTEGER NOT NULL DEFAULT 0,
                 campaign_id INTEGER,
                 fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
                 FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE SET NULL
             );
             """
         )
+        cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(board_synced_cargos);").fetchall()
+        }
+        if "is_selected" not in cols:
+            conn.execute(
+                "ALTER TABLE board_synced_cargos ADD COLUMN is_selected INTEGER NOT NULL DEFAULT 0;"
+            )
+            logger.info("Migrated board_synced_cargos: added column is_selected")
 
     def initialize(self) -> None:
         """Create tables and indexes if they do not exist, apply migrations, and record startup."""

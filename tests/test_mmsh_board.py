@@ -103,8 +103,8 @@ def test_board_sync_and_campaign_creation(tmp_path: Path) -> None:
     assert "[MM-1001] Tashkent -> Almaty" == camp.name
 
     preview = camp_service.preview_campaign(camp.id)
-    assert "🇺🇿 Tashkent -> 🇰🇿 Almaty" in preview.rendered_message
-    assert "+998 90 123 45 67" in preview.rendered_message
+    assert "TASHKENT 🇺🇿 -> ALMATY 🇰🇿" in preview.rendered_message
+    assert "+998901234567" in preview.rendered_message
     assert len(preview.eligible_groups) == 1
 
     gateway.send_group_message.return_value = 888
@@ -201,10 +201,72 @@ def test_combine_multiple_loads_and_contact_override(tmp_path: Path) -> None:
     )
     preview = camp_service.preview_campaign(combined.id)
     assert "🏢 **MMSH LOGISTIKA**" in preview.rendered_message
-    assert "1️⃣ 🇺🇿 Tashkent ➜ 🇰🇿 Almaty" in preview.rendered_message
-    assert "2️⃣ 🇺🇿 Samarkand ➜ 🇷🇺 Moscow" in preview.rendered_message
-    assert "📅 12.12.2026" in preview.rendered_message
-    assert preview.rendered_message.count("📞 +998 90 999 88 77") == 2
-    assert "Надёжная логистика — выгодные направления!" in preview.rendered_message
+    assert "🔵 **MM-2001 | TASHKENT 🇺🇿 ➜ ALMATY 🇰🇿**" in preview.rendered_message
+    assert "🔵 **MM-2002 | SAMARKAND 🇺🇿 ➜ MOSCOW 🇷🇺**" in preview.rendered_message
+    assert "📅 Юклаш: 12.12.2026" in preview.rendered_message
+    assert preview.rendered_message.count("📞 **+998909998877**") == 2
     assert "+998900000001" not in preview.rendered_message
     assert "+998900000002" not in preview.rendered_message
+
+
+def test_board_selected_loads_persistence(tmp_path: Path) -> None:
+    db = DatabaseManager(tmp_path / "board_selected.db")
+    db.initialize()
+    sessions_dir = tmp_path / "sessions"
+    store = EncryptedSessionStore(sessions_dir)
+    camp_service = CampaignService(db=db, sessions_dir=sessions_dir, gateway=MagicMock(), session_store=store)
+
+    mock_client = MagicMock()
+    mock_client.fetch_active_cargos.return_value = [
+        BoardCargo(
+            board_cargo_id="s1",
+            code="MM-77",
+            origin="Ангрен",
+            destination="Дмитров",
+            cargo_type="Маргарин",
+            description="📦 Груз: Маргарин +5©",
+            truck_type="REFRIGERATOR",
+            weight="20",
+            volume="",
+            price="Цена запрос",
+            loading_date="2026-12-10",
+            phone="+998992701737",
+            notes="",
+        ),
+        BoardCargo(
+            board_cargo_id="s2",
+            code="MM-65",
+            origin="Наманган",
+            destination="Воронеж",
+            cargo_type="Текстиль",
+            description="",
+            truck_type="MEGA",
+            weight="22",
+            volume="105",
+            price="3200",
+            loading_date="2026-12-10",
+            phone="+998992701737",
+            notes="",
+        ),
+    ]
+
+    board_service = BoardSyncService(db, camp_service, client=mock_client)
+    board_service.sync_loads("http://localhost:4000")
+
+    # Initially nothing is selected
+    assert board_service.list_selected_loads() == []
+
+    # Select only s1
+    board_service.set_cargo_selected("s1", True)
+    selected = board_service.list_selected_loads()
+    assert [c.board_cargo_id for c in selected] == ["s1"]
+
+    # Re-syncing preserves selection
+    board_service.sync_loads("http://localhost:4000")
+    assert [c.board_cargo_id for c in board_service.list_selected_loads()] == ["s1"]
+
+    # Bulk select/clear
+    board_service.set_cargos_selected(["s1", "s2"], True)
+    assert len(board_service.list_selected_loads()) == 2
+    board_service.set_cargos_selected(["s1", "s2"], False)
+    assert board_service.list_selected_loads() == []

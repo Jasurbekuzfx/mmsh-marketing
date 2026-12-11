@@ -89,24 +89,25 @@ def format_number_emoji(num: int) -> str:
 
 
 def add_country_flag(location: str) -> str:
-    loc = " ".join(location.split()).strip()
+    """Upper-case location and place its country flag emoji AFTER the name."""
+    # Remove any existing regional indicator flag emojis so we position cleanly at the end
+    without_flags = "".join(ch for ch in location if not (0x1F1E6 <= ord(ch) <= 0x1F1FF))
+    loc = " ".join(without_flags.split()).strip()
     if not loc:
-        return loc
-    # Already has a regional indicator flag emoji
-    if any(0x1F1E6 <= ord(ch) <= 0x1F1FF for ch in loc):
-        return loc
+        return ""
+    loc_upper = loc.upper()
     low = loc.lower()
     for flag, keywords in _FLAG_KEYWORDS:
         if any(kw in low for kw in keywords):
-            return f"{flag} {loc}"
-    return loc
+            return f"{loc_upper} {flag}"
+    return loc_upper
 
 
 def format_phone_display(phone: str) -> str:
     raw = phone.strip()
     digits = re.sub(r"\D", "", raw)
-    if len(digits) == 12 and digits.startswith("998"):
-        return f"+{digits[:3]} {digits[3:5]} {digits[5:8]} {digits[8:10]} {digits[10:12]}"
+    if digits:
+        return f"+{digits}"
     return raw
 
 
@@ -124,18 +125,29 @@ def format_weight_display(weight: str) -> str:
     if not w:
         return "—"
     w = re.sub(r"\s*(тонн|тонна|тн|t|т)\.?$", "", w, flags=re.IGNORECASE).strip()
-    return f"{w} т"
+    return f"{w} тонна"
+
+
+def format_volume_display(volume: str) -> str:
+    v = " ".join(volume.split()).strip()
+    if not v:
+        return ""
+    num = _extract_first_number(v)
+    if num is None or num <= 0:
+        return ""
+    v_clean = re.sub(r"\s*(м3|м³|m3|куб\.?)\.?$", "", v, flags=re.IGNORECASE).strip()
+    return f"{v_clean} м³"
 
 
 def format_price_display(price: str) -> str:
     p = " ".join(price.split()).strip()
     if not p:
-        return "Запрос"
+        return "НАРХ: ЗАПРОС"
     low = p.lower()
     if "запрос" in low:
-        return "Запрос"
+        return "НАРХ: ЗАПРОС"
     if "келиш" in low or "договор" in low:
-        return "Договорная"
+        return "КЕЛИШИЛАДИ"
     m = re.fullmatch(r"(\d[\d\s]*)(?:\s*\$)?(\s*\+)?", p)
     if m:
         num = int(m.group(1).replace(" ", ""))
@@ -145,35 +157,78 @@ def format_price_display(price: str) -> str:
     return p
 
 
-def clean_cargo_description(cargo_type: str, description: str) -> str:
+def extract_cargo_and_temp(cargo_type: str, description: str) -> tuple[str, Optional[str]]:
     c_type = re.sub(r"📦\s*груз\s*:\s*", "", cargo_type, flags=re.IGNORECASE).strip()
     desc = re.sub(r"📦\s*груз\s*:\s*", "", description, flags=re.IGNORECASE)
     desc = " ".join(desc.replace("\n", " ").split()).strip()
+
+    temp_str: Optional[str] = None
+    temp_pattern = re.compile(
+        r"(?:температурный\s+режим|температура|режим)\s*[:\-]?\s*([+-]\d+(?:\s*(?:\.\.\.|\.\.|-|–)\s*[+-]?\d+)?)\s*(?:°\s*[cсCС]|©)?",
+        flags=re.IGNORECASE,
+    )
+    m = temp_pattern.search(desc)
+    if m:
+        val = re.sub(r"\s+", "", m.group(1))
+        temp_str = f"{val}°C"
+        desc = (desc[:m.start()] + " " + desc[m.end():]).strip()
+    else:
+        m2 = re.search(r"([+-]\d+(?:\s*\.\.\.\s*[+-]\d+)?)\s*(?:°\s*[cсCС]|©)", desc)
+        if m2:
+            val = re.sub(r"\s+", "", m2.group(1))
+            temp_str = f"{val}°C"
+            desc = (desc[:m2.start()] + " " + desc[m2.end():]).strip()
+
+    desc = re.sub(r"\s+", " ", desc).strip(" ,;-|()")
     if not desc or desc.lower() == c_type.lower():
-        return c_type
-    if c_type.lower() in desc.lower():
-        return desc
-    return f"{c_type} ({desc})"
+        clean_cargo = c_type
+    elif c_type.lower() in desc.lower():
+        clean_cargo = desc
+    else:
+        clean_cargo = f"{c_type} ({desc})"
+    return clean_cargo, temp_str
+
+
+def clean_cargo_description(cargo_type: str, description: str) -> str:
+    clean_cargo, _ = extract_cargo_and_temp(cargo_type, description)
+    return clean_cargo
 
 
 def format_board_load_block(index: int, cargo: SyncedBoardCargo, contact_phone: str) -> str:
-    """Format a single MMSH Board cargo into the clean numbered ad block."""
-    num_emoji = format_number_emoji(index)
+    """Format a single MMSH Board cargo into the clean MMSH LOGISTIKA block."""
+    del index  # Block uses official cargo code (e.g. MM-80)
     origin = add_country_flag(cargo.origin)
     dest = add_country_flag(cargo.destination)
-    cargo_txt = clean_cargo_description(cargo.cargo_type, cargo.description)
+    cargo_txt, temp_txt = extract_cargo_and_temp(cargo.cargo_type, cargo.description)
     weight_txt = format_weight_display(cargo.weight)
+    vol_txt = format_volume_display(cargo.volume)
     price_txt = format_price_display(cargo.price)
     date_txt = format_date_dmy(cargo.loading_date)
     phone_txt = format_phone_display(contact_phone)
 
-    return (
-        f"{num_emoji} {origin} ➜ {dest}\n"
-        f"📦 {cargo_txt}\n"
-        f"⚖️ {weight_txt} | 🚛 {cargo.truck_type}\n"
-        f"💰 {price_txt} | 📅 {date_txt}\n"
-        f"📞 {phone_txt}"
+    lines = [
+        f"🔵 **{cargo.code} | {origin} ➜ {dest}**",
+        "",
+        f"📦 {cargo_txt}",
+    ]
+    if temp_txt:
+        lines.extend(["", f"🌡 Температура: {temp_txt}"])
+    if vol_txt:
+        lines.extend(["", f"⚖️ {weight_txt}  |  {vol_txt}", "", f"🚛 {cargo.truck_type}"])
+    else:
+        lines.extend(["", f"⚖️ {weight_txt}  |  🚛 {cargo.truck_type}"])
+    lines.extend(
+        [
+            "",
+            f"💵 **{price_txt}**",
+            "",
+            f"📅 Юклаш: {date_txt}",
+            "",
+            f"📞 **{phone_txt}**",
+            "━━━━━━━━━━━━━━━━━━━━",
+        ]
     )
+    return "\n".join(lines)
 
 
 class BoardSyncService:
@@ -209,6 +264,15 @@ class BoardSyncService:
 
     def list_loads(self, status: str = "ALL") -> list[SyncedBoardCargo]:
         return self._repo.list_cargos(status=status)
+
+    def list_selected_loads(self) -> list[SyncedBoardCargo]:
+        return self._repo.list_selected_cargos()
+
+    def set_cargo_selected(self, board_cargo_id: str, selected: bool) -> None:
+        self._repo.set_selected(board_cargo_id, selected)
+
+    def set_cargos_selected(self, board_cargo_ids: list[str], selected: bool) -> None:
+        self._repo.set_many_selected(board_cargo_ids, selected)
 
     def mark_skipped(self, board_cargo_id: str) -> None:
         self._repo.set_status(board_cargo_id, "SKIPPED")
@@ -272,12 +336,8 @@ class BoardSyncService:
     def _ensure_combined_template(self) -> MessageTemplate:
         new_body = (
             "🏢 **MMSH LOGISTIKA**\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "🚛 **DOLZARB YUKLAR**\n\n"
-            "{cargo}\n\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "🏢 **MMSH LOGISTIKA**\n"
-            "🚛 Надёжная логистика — выгодные направления!"
+            "━━━━━━━━━━━━━━━━━━━━\n\n"
+            "{cargo}"
         )
         for t in self._templates.list_all():
             if t.name == self.COMBINED_TEMPLATE_NAME:
@@ -333,16 +393,14 @@ class BoardSyncService:
                         category="freight",
                         body=(
                             "🏢 **MMSH LOGISTIKA**\n"
-                            "━━━━━━━━━━━━━━━━━━━━\n"
-                            "🚛 **DOLZARB YUK**\n\n"
-                            "1️⃣ {origin} ➜ {destination}\n"
-                            "📦 {cargo}\n"
-                            "⚖️ {weight} | 🚛 {vehicle}\n"
-                            "💰 {price} | 📅 {loading_date}\n"
-                            "📞 {contact}\n\n"
-                            "━━━━━━━━━━━━━━━━━━━━\n"
-                            "🏢 **MMSH LOGISTIKA**\n"
-                            "🚛 Надёжная логистика — выгодные направления!"
+                            "━━━━━━━━━━━━━━━━━━━━\n\n"
+                            "🔵 **{code} | {origin} ➜ {destination}**\n\n"
+                            "📦 {cargo}\n\n"
+                            "⚖️ {weight}  |  🚛 {vehicle}\n\n"
+                            "💵 **{price}**\n\n"
+                            "📅 Юклаш: {loading_date}\n\n"
+                            "📞 **{contact}**\n"
+                            "━━━━━━━━━━━━━━━━━━━━"
                         ),
                     )
                 )
@@ -351,6 +409,7 @@ class BoardSyncService:
         final_contact = format_phone_display(contact_override.strip() or cargo.phone)
 
         payload = {
+            "code": cargo.code,
             "origin": add_country_flag(cargo.origin),
             "destination": add_country_flag(cargo.destination),
             "cargo": clean_cargo_description(cargo.cargo_type, cargo.description),
@@ -386,16 +445,6 @@ class BoardSyncService:
         if not board_cargo_ids:
             raise CampaignValidationError("Kamida bitta yukni tanlang.")
 
-        if len(board_cargo_ids) == 1:
-            return self.create_campaign_for_load(
-                board_cargo_ids[0],
-                account_id=account_id,
-                template_id=template_id,
-                contact_override=contact_override,
-                interval_minutes=interval_minutes,
-                included_group_ids=included_group_ids,
-            )
-
         cargos: list[SyncedBoardCargo] = []
         for bid in board_cargo_ids:
             c = self._repo.get_cargo(bid)
@@ -424,7 +473,7 @@ class BoardSyncService:
             account_id=account_id,
             template_id=combined_tpl.id,
             payload={
-                "cargo": "\n\n".join(blocks),
+                "cargo": "\n".join(blocks),
                 "contact": final_contact,
             },
             included_group_ids=included_group_ids,

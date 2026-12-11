@@ -76,6 +76,7 @@ class MMSHBoardView(QWidget):
         self._campaigns = campaign_service
         self._worker: Optional[_BoardWorker] = None
         self._stop_event = threading.Event()
+        self._populating_table = False
 
         # Ensure a ready-to-use default template exists on first launch
         self._tpl.ensure_default_template()
@@ -272,6 +273,7 @@ class MMSHBoardView(QWidget):
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self._table.horizontalHeader().setStretchLastSection(True)
         self._table.setMinimumHeight(320)
+        self._table.itemChanged.connect(self._on_table_item_changed)
         t_lay.addWidget(self._table)
 
         note = QLabel(
@@ -310,12 +312,28 @@ class MMSHBoardView(QWidget):
             self._config.repeat_cycle_minutes = int(value)
             self._config.save()
 
+    def _on_table_item_changed(self, item: QTableWidgetItem) -> None:
+        if self._populating_table or item.column() != 0:
+            return
+        bid = item.data(Qt.ItemDataRole.UserRole)
+        if bid:
+            self._service.set_cargo_selected(str(bid), item.checkState() == Qt.CheckState.Checked)
+
     def _set_all_checked(self, checked: bool) -> None:
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
-        for r in range(self._table.rowCount()):
-            item = self._table.item(r, 0)
-            if item is not None:
-                item.setCheckState(state)
+        ids: list[str] = []
+        self._populating_table = True
+        try:
+            for r in range(self._table.rowCount()):
+                item = self._table.item(r, 0)
+                if item is not None:
+                    item.setCheckState(state)
+                    bid = item.data(Qt.ItemDataRole.UserRole)
+                    if bid:
+                        ids.append(str(bid))
+        finally:
+            self._populating_table = False
+        self._service.set_cargos_selected(ids, checked)
 
     def _checked_board_ids(self) -> list[str]:
         ids: list[str] = []
@@ -549,34 +567,40 @@ class MMSHBoardView(QWidget):
 
         loads = self._service.list_loads(self._status_filter.currentText())
         self._count_lbl.setText(f"{len(loads)} loads")
-        self._table.setRowCount(len(loads))
-        for r_idx, item in enumerate(loads):
-            chk_item = QTableWidgetItem()
-            chk_item.setFlags(
-                Qt.ItemFlag.ItemIsUserCheckable
-                | Qt.ItemFlag.ItemIsEnabled
-                | Qt.ItemFlag.ItemIsSelectable
-            )
-            chk_item.setCheckState(Qt.CheckState.Unchecked)
-            chk_item.setData(Qt.ItemDataRole.UserRole, item.board_cargo_id)
-            self._table.setItem(r_idx, 0, chk_item)
+        self._populating_table = True
+        try:
+            self._table.setRowCount(len(loads))
+            for r_idx, item in enumerate(loads):
+                chk_item = QTableWidgetItem()
+                chk_item.setFlags(
+                    Qt.ItemFlag.ItemIsUserCheckable
+                    | Qt.ItemFlag.ItemIsEnabled
+                    | Qt.ItemFlag.ItemIsSelectable
+                )
+                chk_item.setCheckState(
+                    Qt.CheckState.Checked if item.is_selected else Qt.CheckState.Unchecked
+                )
+                chk_item.setData(Qt.ItemDataRole.UserRole, item.board_cargo_id)
+                self._table.setItem(r_idx, 0, chk_item)
 
-            status_str = (
-                f"{item.status} (#{item.campaign_id})"
-                if item.campaign_id is not None
-                else item.status
-            )
-            vals = [
-                item.code,
-                item.origin,
-                item.destination,
-                item.cargo_type,
-                item.truck_type,
-                item.weight,
-                item.price or "—",
-                item.loading_date,
-                item.phone,
-                status_str,
-            ]
-            for c_idx, val in enumerate(vals, start=1):
-                self._table.setItem(r_idx, c_idx, QTableWidgetItem(val))
+                status_str = (
+                    f"{item.status} (#{item.campaign_id})"
+                    if item.campaign_id is not None
+                    else item.status
+                )
+                vals = [
+                    item.code,
+                    item.origin,
+                    item.destination,
+                    item.cargo_type,
+                    item.truck_type,
+                    item.weight,
+                    item.price or "—",
+                    item.loading_date,
+                    item.phone,
+                    status_str,
+                ]
+                for c_idx, val in enumerate(vals, start=1):
+                    self._table.setItem(r_idx, c_idx, QTableWidgetItem(val))
+        finally:
+            self._populating_table = False

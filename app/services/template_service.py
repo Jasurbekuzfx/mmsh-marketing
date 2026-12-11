@@ -132,16 +132,14 @@ class TemplateService:
         """Create or upgrade the default freight template with MMSH LOGISTIKA header & footer."""
         new_body = (
             "🏢 **MMSH LOGISTIKA**\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "🚛 **DOLZARB YUK**\n\n"
-            "1️⃣ {origin} ➜ {destination}\n"
-            "📦 {cargo}\n"
-            "⚖️ {weight} | 🚛 {vehicle}\n"
-            "💰 {price} | 📅 {loading_date}\n"
-            "📞 {contact}\n\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "🏢 **MMSH LOGISTIKA**\n"
-            "🚛 Надёжная логистика — выгодные направления!"
+            "━━━━━━━━━━━━━━━━━━━━\n\n"
+            "🔵 **{origin} ➜ {destination}**\n\n"
+            "📦 {cargo}\n\n"
+            "⚖️ {weight}  |  🚛 {vehicle}\n\n"
+            "💵 **{price}**\n\n"
+            "📅 Юклаш: {loading_date}\n\n"
+            "📞 **{contact}**\n"
+            "━━━━━━━━━━━━━━━━━━━━"
         )
         existing = self._repo.list_all()
         if existing:

@@ -28,6 +28,7 @@ class SyncedBoardCargo:
     status: str
     campaign_id: Optional[int]
     fetched_at: Optional[str]
+    is_selected: bool = False
 
 
 def _row_to_synced(row: sqlite3.Row) -> SyncedBoardCargo:
@@ -48,6 +49,7 @@ def _row_to_synced(row: sqlite3.Row) -> SyncedBoardCargo:
         status=str(row["status"]),
         campaign_id=int(row["campaign_id"]) if row["campaign_id"] is not None else None,
         fetched_at=str(row["fetched_at"]) if row["fetched_at"] else None,
+        is_selected=bool(row["is_selected"]) if "is_selected" in row.keys() else False,
     )
 
 
@@ -135,6 +137,30 @@ class BoardRepository:
                 "UPDATE board_synced_cargos SET campaign_id = ?, status = ? WHERE board_cargo_id = ?",
                 (campaign_id, status, board_cargo_id),
             )
+
+    def set_selected(self, board_cargo_id: str, selected: bool) -> None:
+        with self._db.connection() as conn:
+            conn.execute(
+                "UPDATE board_synced_cargos SET is_selected = ? WHERE board_cargo_id = ?",
+                (1 if selected else 0, board_cargo_id),
+            )
+
+    def set_many_selected(self, board_cargo_ids: list[str], selected: bool) -> None:
+        if not board_cargo_ids:
+            return
+        val = 1 if selected else 0
+        with self._db.connection() as conn:
+            conn.executemany(
+                "UPDATE board_synced_cargos SET is_selected = ? WHERE board_cargo_id = ?",
+                [(val, cid) for cid in board_cargo_ids],
+            )
+
+    def list_selected_cargos(self) -> list[SyncedBoardCargo]:
+        with self._db.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM board_synced_cargos WHERE is_selected = 1 ORDER BY fetched_at DESC, code DESC"
+            ).fetchall()
+        return [_row_to_synced(r) for r in rows]
 
     def set_status(self, board_cargo_id: str, status: str) -> None:
         with self._db.connection() as conn:

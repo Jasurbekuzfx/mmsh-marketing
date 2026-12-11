@@ -294,10 +294,7 @@ class DashboardView(QWidget):
 
         def _prepare():
             self._board.sync_loads(url)
-            loads = self._board.list_loads("NEW")
-            if not loads:
-                loads = [c for c in self._board.list_loads("ALL") if c.status != "SKIPPED"]
-            return loads
+            return self._board.list_selected_loads()
 
         self._worker = _DashWorker(_prepare, self)
         self._worker.succeeded.connect(self._on_loads_prepared)
@@ -307,9 +304,15 @@ class DashboardView(QWidget):
     def _on_loads_prepared(self, loads) -> None:
         if not loads:
             self._start_btn.setEnabled(True)
-            self._dispatch_badge.setText("Yuk yo'q")
-            self._status_lbl.setText("MMSH Board'da faol yuklar topilmadi.")
-            QMessageBox.information(self, "Yuklar yo'q", "MMSH Board'da hozircha faol yuklar topilmadi.")
+            self._dispatch_badge.setText("Yuk tanlanmagan")
+            self._status_lbl.setText(
+                "Avval 'MMSH Board (Yuklar)' bo'limida tarqatish kerak bo'lgan yuklarni belgilang."
+            )
+            QMessageBox.information(
+                self,
+                "Yuklar tanlanmagan",
+                "Tarqatish uchun 'MMSH Board (Yuklar)' bo'limida kamida 1 ta yukni belgilang (checkbox).",
+            )
             return
 
         bids = [c.board_cargo_id for c in loads]
