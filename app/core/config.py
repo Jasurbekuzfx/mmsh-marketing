@@ -38,7 +38,7 @@ class AppConfig:
     timezone: str = "Asia/Tashkent"
     mmsh_board_url: str = "https://mmsh-board-backend.onrender.com"
     custom_contact_phone: str = ""
-    group_interval_minutes: int = 2
+    group_interval_minutes: int = 0
     repeat_cycle_minutes: int = 0
     window_width: int = 1380
     window_height: int = 860
@@ -90,7 +90,7 @@ class AppConfig:
                     timezone=str(raw.get("timezone", cfg.timezone)),
                     mmsh_board_url=raw_url,
                     custom_contact_phone=str(raw.get("custom_contact_phone", cfg.custom_contact_phone)),
-                    group_interval_minutes=max(1, int(raw.get("group_interval_minutes", cfg.group_interval_minutes))),
+                    group_interval_minutes=max(0, int(raw.get("group_interval_minutes", cfg.group_interval_minutes))),
                     repeat_cycle_minutes=max(0, int(raw.get("repeat_cycle_minutes", cfg.repeat_cycle_minutes))),
                     window_width=int(raw.get("window_width", cfg.window_width)),
                     window_height=int(raw.get("window_height", cfg.window_height)),

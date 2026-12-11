@@ -102,7 +102,7 @@ class CampaignService:
                 template_id=template_id,
                 status="DRAFT",
                 daily_limit=max(1, int(daily_limit)),
-                interval_seconds=max(5, int(interval_seconds)),
+                interval_seconds=max(0, int(interval_seconds)),
                 payload_json=json.dumps(payload, ensure_ascii=False),
             )
         )
@@ -142,7 +142,7 @@ class CampaignService:
                 template_id=template_id,
                 status=existing.status,
                 daily_limit=max(1, int(daily_limit)),
-                interval_seconds=max(5, int(interval_seconds)),
+                interval_seconds=max(0, int(interval_seconds)),
                 payload_json=json.dumps(payload, ensure_ascii=False),
                 requires_manual_review=existing.requires_manual_review,
                 pause_reason=existing.pause_reason,

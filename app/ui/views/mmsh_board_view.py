@@ -165,10 +165,11 @@ class MMSHBoardView(QWidget):
         self._contact_input.editingFinished.connect(self._save_contact_phone)
 
         self._interval_spin = QSpinBox()
-        self._interval_spin.setRange(1, 60)
-        self._interval_spin.setValue(max(1, self._config.group_interval_minutes))
+        self._interval_spin.setRange(0, 60)
+        self._interval_spin.setSpecialValueText("Tezkor (birdan)")
+        self._interval_spin.setValue(max(0, self._config.group_interval_minutes))
         self._interval_spin.setSuffix(" daq")
-        self._interval_spin.setToolTip("Har bir guruhga yuborilgandan keyin keyingi guruhgacha kutish vaqti (daqiqa)")
+        self._interval_spin.setToolTip("Har bir guruhga yuborilgandan keyin keyingi guruhgacha kutish vaqti (0 = birdaniga tez)")
         self._interval_spin.valueChanged.connect(self._save_interval_minutes)
 
         self._repeat_spin = QSpinBox()

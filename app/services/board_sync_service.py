@@ -369,7 +369,7 @@ class BoardSyncService:
         account_id: Optional[int],
         template_id: Optional[int],
         contact_override: str = "",
-        interval_minutes: int = 2,
+        interval_minutes: int = 0,
         included_group_ids: Optional[list[int]] = None,
     ) -> Campaign:
         cargo = self._repo.get_cargo(board_cargo_id)
@@ -426,7 +426,7 @@ class BoardSyncService:
             template_id=template_id,
             payload=payload,
             included_group_ids=included_group_ids,
-            interval_seconds=max(1, int(interval_minutes)) * 60,
+            interval_seconds=max(0, int(interval_minutes)) * 60,
         )
         self._repo.link_campaign(board_cargo_id, camp.id, status="CAMPAIGN_CREATED")
         return camp
@@ -438,7 +438,7 @@ class BoardSyncService:
         account_id: Optional[int],
         template_id: Optional[int],
         contact_override: str = "",
-        interval_minutes: int = 2,
+        interval_minutes: int = 0,
         included_group_ids: Optional[list[int]] = None,
     ) -> Campaign:
         """Combine 1 or more MMSH Board loads into a single clean MMSH LOGISTIKA ad."""
@@ -477,7 +477,7 @@ class BoardSyncService:
                 "contact": final_contact,
             },
             included_group_ids=included_group_ids,
-            interval_seconds=max(1, int(interval_minutes)) * 60,
+            interval_seconds=max(0, int(interval_minutes)) * 60,
         )
         for c in cargos:
             self._repo.link_campaign(c.board_cargo_id, camp.id, status="CAMPAIGN_CREATED")

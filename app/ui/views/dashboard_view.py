@@ -177,9 +177,11 @@ class DashboardView(QWidget):
         self._contact_input.editingFinished.connect(self._save_contact)
 
         self._interval_spin = QSpinBox()
-        self._interval_spin.setRange(1, 60)
-        self._interval_spin.setValue(max(1, self._config.group_interval_minutes) if self._config else 2)
+        self._interval_spin.setRange(0, 60)
+        self._interval_spin.setSpecialValueText("Tezkor (birdan)")
+        self._interval_spin.setValue(max(0, self._config.group_interval_minutes) if self._config else 0)
         self._interval_spin.setSuffix(" daq")
+        self._interval_spin.setToolTip("Guruhlar orasidagi kutish vaqti (0 = birdaniga tez tarqatish)")
         self._interval_spin.valueChanged.connect(self._save_interval)
 
         self._repeat_spin = QSpinBox()
@@ -395,11 +397,9 @@ class DashboardView(QWidget):
                 if self._stop_event.wait(timeout=float(repeat_min * 60)):
                     break
 
-                # Refresh loads from MMSH Board and create next cycle campaign
+                # Refresh loads from MMSH Board and keep only user-selected loads
                 self._board.sync_loads(url)
-                next_loads = self._board.list_loads("NEW") or [
-                    c for c in self._board.list_loads("ALL") if c.status != "SKIPPED"
-                ]
+                next_loads = self._board.list_selected_loads()
                 if not next_loads:
                     break
                 current_bids = [c.board_cargo_id for c in next_loads]
@@ -485,7 +485,7 @@ class DashboardView(QWidget):
         if self._config is not None:
             self._contact_input.setText(self._config.custom_contact_phone)
             self._interval_spin.blockSignals(True)
-            self._interval_spin.setValue(max(1, self._config.group_interval_minutes))
+            self._interval_spin.setValue(max(0, self._config.group_interval_minutes))
             self._interval_spin.blockSignals(False)
             self._repeat_spin.blockSignals(True)
             self._repeat_spin.setValue(max(0, self._config.repeat_cycle_minutes))
